@@ -115,10 +115,11 @@ def parse_htm_account_history(text: str) -> list[dict[str, Any]]:
                 period_from = parse_to_display_date(consumption.group(2))
                 period_to = parse_to_display_date(consumption.group(3))
             elif re.search(r"\bLate Payment Charge\b", row_text, re.I):
-                entry_type, details, logic = (
+                entry_type, details, logic, trace = (
                     "Late Payment",
                     "HTM: late payment charge",
                     "HTM Late Payment",
+                    "HTM late_payment_re",
                 )
         elif verb == "you paid us":
             entry_type, details, logic, trace = (

@@ -1105,8 +1105,17 @@ def render_xlsx(
 
         timeline_events = view.model("sap")["timeline"]
 
-        # Sort by date and write
-        timeline_events.sort(key=lambda e: parse_to_sort_date(e[0]) or pd.Timestamp.min)
+        # Sort by date and write. ``pd.NaT`` is truthy, so ``parsed or
+        # pd.Timestamp.min`` never falls through to the sentinel for an
+        # unparseable date -- and because NaT compares as neither less
+        # than nor greater than any Timestamp, even one such key can
+        # leave the whole list in its pre-sort order. Substitute the
+        # sentinel explicitly via ``pd.isna`` instead.
+        def _timeline_sort_key(event: tuple) -> pd.Timestamp:
+            parsed = parse_to_sort_date(event[0])
+            return pd.Timestamp.min if pd.isna(parsed) else parsed
+
+        timeline_events.sort(key=_timeline_sort_key)
         tl_r = 5
         for tl_date, etype, desc in timeline_events:
             bg_hex = LGREY if tl_r % 2 == 0 else None

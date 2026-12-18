@@ -117,37 +117,8 @@ def write_back_billing_sheet(
     ORANGE = "FE5716"
     overlaps = overlapping_invoices or set()
 
-    # Row 1: banner with account
-    title = "BACK-BILLING EVENTS ANALYSIS"
-    if account:
-        title = f"{title}  |  Account {account}"
-    write_banner(ws, title, 17, color=ORANGE, row=1, height=22)
-
-    # Row 2: 'LEGAL CONTEXT' label
-    write_section_label(ws, 2, "LEGAL CONTEXT", 17)
-
-    # Row 3: legal_context body (merged across the whole width so the
-    # paragraph is readable in one cell).
-    lc_text = legal_context()
-    write_merged_text(ws, 3, lc_text, 17, height=90)
-
-    # Row 5: instruction
-    inst = (
-        "Each row identifies an invoice where EDF billed more than 12 "
-        "months retrospectively using a nominal 365-day window. Amounts are indicative; "
-        "eligibility under Ofgem protections requires review of the original evidence. "
-        "Where a later invoice "
-        "cancelled and re-billed an earlier one, the earlier invoice "
-        "is excluded from this analysis (see the reconciliation "
-        "worksheet) because the same consumption is re-covered by the "
-        "surviving invoice; live rows that supersede another carry a "
-        "'View superseded' link. The trailing total is the union over "
-        "the surviving invoices so the same consumption is not counted "
-        "twice."
-    )
-    write_merged_text(ws, 5, inst, 17, height=70, italic=True, border=False)
-
-    # Row 7: headers
+    # Headers (defined first so the banner/label/instruction rows below
+    # span the actual table width instead of a stale column count).
     headers = [
         "Invoice #",
         "Bill Date",
@@ -169,6 +140,39 @@ def write_back_billing_sheet(
         "View Superseded",
         "Sub-Period Basis",
     ]
+    ncols = len(headers)
+
+    # Row 1: banner with account
+    title = "BACK-BILLING EVENTS ANALYSIS"
+    if account:
+        title = f"{title}  |  Account {account}"
+    write_banner(ws, title, ncols, color=ORANGE, row=1, height=22)
+
+    # Row 2: 'LEGAL CONTEXT' label
+    write_section_label(ws, 2, "LEGAL CONTEXT", ncols)
+
+    # Row 3: legal_context body (merged across the whole width so the
+    # paragraph is readable in one cell).
+    lc_text = legal_context()
+    write_merged_text(ws, 3, lc_text, ncols, height=90)
+
+    # Row 5: instruction
+    inst = (
+        "Each row identifies an invoice where EDF billed more than 12 "
+        "months retrospectively using a nominal 365-day window. Amounts are indicative; "
+        "eligibility under Ofgem protections requires review of the original evidence. "
+        "Where a later invoice "
+        "cancelled and re-billed an earlier one, the earlier invoice "
+        "is excluded from this analysis (see the reconciliation "
+        "worksheet) because the same consumption is re-covered by the "
+        "surviving invoice; live rows that supersede another carry a "
+        "'View superseded' link. The trailing total is the union over "
+        "the surviving invoices so the same consumption is not counted "
+        "twice."
+    )
+    write_merged_text(ws, 5, inst, ncols, height=70, italic=True, border=False)
+
+    # Row 7: headers
     write_header_row(ws, 7, headers, bg=NAVY, height=28)
 
     # Data rows + running total
@@ -298,7 +302,7 @@ def write_back_billing_sheet(
             total_label,
             [(6, round(total, 2)), (10, round(union_total, 2))],
             5,
-            19,
+            ncols,
         )
 
     # Column widths

@@ -103,7 +103,16 @@ def write_compensation_sheet(
 
     r = 6
     total = 0.0
-    for category in _CATEGORY_ORDER:
+    # Known categories render in the canonical order; any category the
+    # estimator emits that isn't in _CATEGORY_ORDER still renders (in
+    # first-seen order) instead of being silently dropped, so this sheet's
+    # total can never fall out of step with the DOCX/HTML/PDF reports,
+    # which group dynamically by whatever categories are present.
+    present_categories = list(dict.fromkeys(row.get("category") for row in rows))
+    ordered_categories = [c for c in _CATEGORY_ORDER if c in present_categories] + [
+        c for c in present_categories if c not in _CATEGORY_ORDER
+    ]
+    for category in ordered_categories:
         group = [row for row in rows if row.get("category") == category]
         if not group:
             continue

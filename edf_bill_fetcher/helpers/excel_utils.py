@@ -412,7 +412,13 @@ __all__ = [
 
 
 def literal_cell(ws, row, column, value=None):
-    """Write external values as data; strings can never become Excel formulas."""
+    """Write external values as data; strings can never become Excel formulas.
+
+    Belt-and-braces, matching ``text()``: the ``data_type`` pin alone is
+    not always honoured (some readers, including LibreOffice, can still
+    auto-evaluate a leading ``=``/``+``/``-``/``@``), so a leading special
+    character also gets an apostrophe prefix.
+    """
     if isinstance(value, (dict, list, tuple, set)):
         value = json.dumps(value, default=str, ensure_ascii=False)
     if isinstance(value, float) and not math.isfinite(value):
@@ -421,6 +427,8 @@ def literal_cell(ws, row, column, value=None):
         from openpyxl.cell.cell import ILLEGAL_CHARACTERS_RE
 
         value = ILLEGAL_CHARACTERS_RE.sub("", value)
+        if value and value[0] in "+-=@":
+            value = "'" + value
     cell = ws.cell(row=row, column=column, value=value)
     if isinstance(value, str):
         cell.data_type = "s"

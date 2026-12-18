@@ -3,32 +3,25 @@
 gap from 71% to ~95%.
 
 Targets the missed regions directly:
-  * L64-67, L72-75 — private helpers `_recon_to_iso` / `_recon_money`
-    (single-call string parsing).
-  * L227-228 — `detect_back_billing` early-return for an empty df.
-  * L271-277 — `_disclosed_label` admitted/overlaps combinatorial
-    branches.
-  * L302-303, L308-309 — `_reversal_match` evidence_df early-return
-    branches and Entry Type column absence.
-  * L384-385 — `detect_rebilling` empty / single-row df early-return.
-  * L545-546 — `detect_reconciliation_statement` boolean
-    regex-match check.
+  * `detect_back_billing` early-return for an empty df.
+  * `_disclosed_label` admitted/overlaps combinatorial branches.
+  * `_reversal_match` evidence_df early-return branches and Entry
+    Type column absence.
+  * `detect_rebilling` empty / single-row df early-return.
+  * `detect_reconciliation_statement` boolean regex-match check.
 
-The long-tail of `extract_reconciliation_statement_rows` (L554-735)
-relies on a 200-line consolidated-statement PDF regex pattern
-extraction that requires multi-shape synthetic text — that is
-deferred to a follow-up coverage pass.
+The long-tail of `extract_reconciliation_statement_rows` relies on a
+200-line consolidated-statement PDF regex pattern extraction that
+requires multi-shape synthetic text — that is deferred to a
+follow-up coverage pass.
 """
 
 from __future__ import annotations
 
 import pandas as pd
-import pytest
 
 from edf_bill_fetcher.processors.detection import (
     _disclosed_label,
-    _recon_money,
-    _recon_to_iso,
     _reversal_match,
     detect_back_billing,
     detect_meter_rollover,
@@ -36,48 +29,6 @@ from edf_bill_fetcher.processors.detection import (
     detect_rebilling,
     detect_reconciliation_statement,
 )
-
-# ---------- _recon_to_iso (L64-67) ----------
-
-
-def test_recon_to_iso_parses_dd_mon_yyyy_to_uk_display() -> None:
-    """`15 Mar 2024` -> `15/03/2024` (UK display format via `parse_to_display_date`)."""
-    assert _recon_to_iso("15 Mar 2024") == "15/03/2024"
-
-
-def test_recon_to_iso_returns_input_unchanged_on_failure() -> None:
-    """Unparseable input returns the input string back unchanged (parse_to_display_date
-    passes through without raising — the `except` branch never fires for string input)."""
-    assert _recon_to_iso("garbage") == "garbage"
-
-
-def test_recon_to_iso_strips_whitespace() -> None:
-    """`  01 Jan 2024 ` with surrounding whitespace is parsed."""
-    assert _recon_to_iso("  01 Jan 2024 ") == "01/01/2024"
-
-
-# ---------- _recon_money (L72-75) ----------
-
-
-def test_recon_money_parses_comma_decimal() -> None:
-    """`1,234.56` -> 1234.56."""
-    assert _recon_money("1,234.56") == pytest.approx(1234.56)
-
-
-def test_recon_money_strips_pound_sign() -> None:
-    """`£500.00` -> 500.0."""
-    assert _recon_money("£500.00") == pytest.approx(500.0)
-
-
-def test_recon_money_returns_zero_on_failure() -> None:
-    """Unparseable input returns 0.0."""
-    assert _recon_money("not a number") == 0.0
-
-
-def test_recon_money_handles_none_returns_zero() -> None:
-    """`None` input (or other AttributeError case) returns 0.0."""
-    assert _recon_money(None) == 0.0  # type: ignore[arg-type]
-
 
 # ---------- detect_pdf_format (L116) ----------
 

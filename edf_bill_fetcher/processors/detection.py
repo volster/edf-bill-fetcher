@@ -10,7 +10,7 @@ from collections import defaultdict
 
 import pandas as pd
 
-from edf_bill_fetcher.helpers.date_utils import _safe_to_datetime, parse_to_display_date
+from edf_bill_fetcher.helpers.date_utils import _safe_to_datetime
 from edf_bill_fetcher.io.adapters.pdf import legal_context as legal_context_fn  # noqa: E402,F401
 from edf_bill_fetcher.processors.ledgers import scoped_analysis
 from edf_bill_fetcher.processors.preparation import identity, normalize_record, number, scope
@@ -24,57 +24,6 @@ from edf_bill_fetcher.writers._helpers import _disclosed_label  # noqa: F401
 # for backward compat).  Re-declare locally so detection.py is self-contained.
 _KI_PRESENCE_RE = re.compile(r"invoice number:\s*KI-", re.IGNORECASE)
 _KCR_PRESENCE_RE = re.compile(r"credit note number:\s*KCR-", re.IGNORECASE)
-
-# Reconciliation statement regexes (kept local; private to this module).
-_RECON_STATEMENT_RE = re.compile(
-    r"Statement\s+reference:?\s*([A-Z0-9-]+).*?Statement\s+date:?\s*(\d{1,2}\s+\w+\s+\d{4})",
-    re.IGNORECASE | re.DOTALL,
-)
-_RECON_BALANCE_LAST_RE = re.compile(
-    r"Balance\s+(?:brought\s+forward|last\s+bill)\s*£([\d,]+\.\d{2})",
-    re.IGNORECASE,
-)
-_RECON_NEW_BALANCE_RE = re.compile(
-    r"Your\s+new\s+balance\s*£([\d,]+\.\d{2})",
-    re.IGNORECASE,
-)
-_RECON_CHARGE_RE = re.compile(
-    r"Electricity\s+charge[^\n]*?(\d{1,2}\s+\w+\s+\d{4})\s*[-–]\s*(\d{1,2}\s+\w+\s+\d{4})[^\n]*?£([\d,]+\.\d{2})",
-    re.IGNORECASE,
-)
-_RECON_REVERSAL_RE = re.compile(
-    r"Reversed\s+electricity\s+charge[^\n]*?(\d{1,2}\s+\w+\s+\d{4})[^\n]*?£([\d,]+\.\d{2})",
-    re.IGNORECASE,
-)
-_RECON_REVERSAL_PERIOD_RE = re.compile(
-    r"for\s+the\s+period\s+(\d{1,2}\s+\w+\s+\d{4})\s*[-–]\s*(\d{1,2}\s+\w+\s+\d{4})",
-    re.IGNORECASE,
-)
-_RECON_LATE_PAYMENT_RE = re.compile(
-    r"Late\s+payment[^\n]*?£([\d,]+\.\d{2})",
-    re.IGNORECASE,
-)
-_RECON_PAYMENT_RE = re.compile(
-    r"(\d{1,2}\s+\w+\s+\d{4})[^\n]*?£([\d,]+\.\d{2})",
-    re.IGNORECASE,
-)
-
-
-# Reconciliation statement helpers (kept local; private to this module).
-def _recon_to_iso(s: str) -> str:
-    """Convert "DD Mon YYYY" to ISO "YYYY-MM-DD"; return "N/A" on failure."""
-    try:
-        return parse_to_display_date(s.strip())  # type: ignore[no-any-return]
-    except Exception:
-        return "N/A"
-
-
-def _recon_money(s: str) -> float:
-    """Parse a "1,234.56" string to float; return 0.0 on failure."""
-    try:
-        return float(s.replace(",", "").replace("£", "").strip())
-    except (ValueError, AttributeError):
-        return 0.0
 
 
 # Helper used by detect_back_billing.  Stays local to keep module self-contained.

@@ -186,7 +186,10 @@ def test_sap_only_exports_keep_external_values_literal(tmp_path):
     path = tmp_path / "sap.xlsx"
     export_to_excel([], str(path), [], {}, sap_rows={"contract": [{"Product Code": "=1+1"}]})
     wb = openpyxl.load_workbook(path)
-    matches = [cell for row in wb["SAP Contract History"] for cell in row if cell.value == "=1+1"]
+    # literal_cell pins data_type='s' AND apostrophe-prefixes a leading
+    # formula character, matching the belt-and-braces guard in `text()`
+    # (plain data_type alone is not honoured by every reader).
+    matches = [cell for row in wb["SAP Contract History"] for cell in row if cell.value == "'=1+1"]
     assert len(matches) == 1
     assert matches[0].data_type == "s"
 

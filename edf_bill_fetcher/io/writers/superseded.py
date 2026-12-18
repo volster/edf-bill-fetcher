@@ -86,8 +86,9 @@ def write_superseded_reconciliation_sheet(
     ws.title = "Superseded Reconciliation"
     NAVY = "10367A"
     ORANGE = "FE5716"
-    write_banner(ws, "SUPERSEDED RECONCILIATION", 17, color=ORANGE, row=1, height=22)
-    write_section_label(ws, 2, "LEGAL CONTEXT", 17)
+    ncols = len(_COLS)
+    write_banner(ws, "SUPERSEDED RECONCILIATION", ncols, color=ORANGE, row=1, height=22)
+    write_section_label(ws, 2, "LEGAL CONTEXT", ncols)
     write_merged_text(
         ws,
         3,
@@ -99,7 +100,7 @@ def write_superseded_reconciliation_sheet(
         "with the survivor's row on the Back-billing Analysis sheet, the "
         "original invoice's row on the EDF Evidence Report, and links to the "
         "saved PDFs of both the original and the killer invoice.",
-        17,
+        ncols,
         height=60,
     )
     write_header_row(ws, 7, _COLS, bg=NAVY, height=28)
@@ -217,7 +218,7 @@ def write_superseded_reconciliation_sheet(
         "TOTAL SUPERSEDED UNLAWFUL CHARGES (absorbed into survivors)",
         [(7, round(superseded_total, 2))],
         5,
-        17,
+        ncols,
     )
     widths: dict[str, float] = {
         "A": 18,

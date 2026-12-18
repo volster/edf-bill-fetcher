@@ -173,12 +173,12 @@ class TestFormulaInjectionGuardEvidenceSheet:
     ``write_evidence_sheet`` row-iteration pathway.
 
     The headline ``text`` fix only covered helper calls.  The
-    evidence-sheet's row-iteration path did ``ws.cell(...,
-    value=val)`` directly, and openpyxl auto-set
-    ``data_type='f'`` for any value starting with ``=``,
-    ``+``, ``-`` or ``@`` — bypassing the guard.  This test
-    pins that user-content now goes through the data_type
-    pin in both pathways.
+    evidence-sheet's row-iteration path goes through
+    ``literal_cell`` instead, which pins ``data_type='s'`` and
+    — like ``text`` — apostrophe-prefixes a leading ``=``, ``+``,
+    ``-`` or ``@`` as a second layer for readers that don't
+    honour the data_type pin.  This test pins both guarantees in
+    this pathway too.
     """
 
     def _guarded(self, workdir: Path, attack_val: str) -> None:
@@ -231,7 +231,10 @@ class TestFormulaInjectionGuardEvidenceSheet:
             f"'s'; an Excel formula evaluation prompt would "
             f"otherwise surface"
         )
-        assert cell.value == attack_val
+        assert cell.value == "'" + attack_val, (
+            f"Expected an apostrophe-prefix (belt-and-braces for readers "
+            f"that ignore data_type), got value={cell.value!r}"
+        )
 
     def test_invoice_number_with_equals_sign_is_guarded(self, workdir: Path) -> None:
         self._guarded(workdir, "=cmd|'/c calc'!A1")
@@ -301,4 +304,6 @@ class TestFormulaInjectionGuardOpacityRoundtrip:
                 f"{col_name} cell data_type={cell.data_type!r}; "
                 f"expected 's' to block Excel formula evaluation"
             )
-            assert cell.value == payload
+            assert cell.value == "'" + payload, (
+                f"{col_name}: expected an apostrophe-prefix, got value={cell.value!r}"
+            )
