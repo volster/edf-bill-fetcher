@@ -11,7 +11,7 @@ if sys.version_info >= (3, 11):
 else:
     import tomli as tomllib
 
-_DEFAULT_VERSION = "0.5.0"
+_DEFAULT_VERSION = "0.6.0"
 _DISTRIBUTION = "edf-bill-fetcher"
 _MODULE_DIR = Path(__file__).resolve().parent
 

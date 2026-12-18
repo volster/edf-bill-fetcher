@@ -8,6 +8,17 @@ semver-friendly.
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-18
+
+A large accumulation of unreleased work (claims and complaint packs, the
+rebilling ledger, EML/MSG ingestion, the HTML report surface, `--diff`,
+the compensation estimator and schema-v3 saved results) plus a round of
+evidence-integrity and presentation fixes found during a top-to-bottom
+code review: a chronological sort that could silently leave a whole
+sheet unsorted, a formula-injection guard gap on the primary Evidence
+Report and complaint-pack sheets, and a compensation-category grouping
+that could have silently dropped rows.
+
 ### Removed
 
 - Retired the unused Tk desktop and its Tcl/Tk preflight, recovery wrapper and tests. Qt is the supported GUI; source setup and frozen builds no longer require Tk.
@@ -97,6 +108,33 @@ semver-friendly.
 - The compensation estimator skips NaN amounts in the refund scan and
   NaN period charges, so they can no longer phantom-match a refund or
   emit NaN money rows.
+- Dispute Timeline's chronological sort no longer relies on `NaT`'s
+  truthiness (it is `True`, not `False`): a single event with an
+  unparseable date could previously leave the whole sheet in its
+  pre-sort order instead of flagging only that event.
+- `literal_cell` — used for the EDF Evidence Report and the complaint
+  pack's Claim Schedule — now apostrophe-prefixes a leading
+  `=`/`+`/`-`/`@` in addition to pinning `data_type='s'`, matching the
+  belt-and-braces guard `text()` already applied elsewhere, for readers
+  that don't honour the data_type pin.
+- The Compensation sheet groups by whatever categories the estimator
+  actually emits (known categories first, in their canonical order),
+  instead of a fixed allow-list that could silently drop rows in a
+  category it didn't list, going out of step with the DOCX/HTML/PDF
+  reports' totals.
+- Back-billing Analysis and Superseded Reconciliation's banner, legal
+  context and instruction rows span the sheet's actual column count
+  instead of a stale literal, so the coloured banner no longer stops
+  short of (or runs past) the table beneath it.
+- HTM account-history late-payment rows record their own regex trace
+  instead of reusing the "charged account" trace.
+
+### Verification
+
+- Full local suite on Python 3.11 (Windows): 2,953 passed, 8 skipped.
+- `ruff check`, `ruff format --check` and `mypy` clean.
+- Coverage 95.71% (gate: 95.0%).
+- CI matrix (Linux/macOS/Windows × Python 3.10-3.12) runs on push.
 
 ## [0.5.0] - 2026-08-21
 
