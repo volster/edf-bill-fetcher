@@ -28,7 +28,14 @@ test("default credentials lead to account setup and accept a user-chosen short p
     page.getByRole("heading", { name: "Runs & evidence", exact: true }),
   ).toBeVisible();
   page.once("dialog", (dialog) => dialog.accept());
+  const loggedOut = page.waitForResponse((response) =>
+    response.url().includes("/api/logout"),
+  );
   await page.getByRole("button", { name: "Sign out", exact: true }).click();
+  // The sign-out click only triggers the /logout request locally; reloading
+  // before the server has actually processed it can let the next page's own
+  // session check win the race and briefly re-authenticate the old account.
+  await loggedOut;
   await signIn(page, "admin", "admin");
   await expect(page.getByRole("alert")).toContainText(
     "Invalid username or password",
