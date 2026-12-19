@@ -645,6 +645,7 @@ def test_actual_extraction_and_saved_report_run_offer_correct_review_sources(
     window._navigate(0)
     window.sources["pdf_dir"].entry.setText(str(sources))
     window.fields["output_folder"].setText(str(tmp_path / "outputs"))
+    wait_until(application, lambda: not window.extraction_readiness.checking)
     window.run_button.click()
     wait_until(application, lambda: not window._busy and window.last_outcome is not None)
     extraction = window.last_outcome.snapshot

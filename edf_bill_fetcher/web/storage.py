@@ -19,6 +19,21 @@ class Conflict(ValueError):
     """A browser edited an obsolete revision or upload offset."""
 
 
+def _canonical(path: Path) -> Path:
+    r"""Resolve, then drop Windows' extended-length `\\?\` prefix.
+
+    On Windows, ``Path.resolve()`` can return the ``\\?\``-prefixed form for a
+    path that is open elsewhere (such as another request's lock file) while an
+    unrelated directory resolves without it, even though both name the same
+    location. Stripping the prefix from both sides keeps the comparison in
+    ``contained`` stable regardless of concurrent access.
+    """
+    resolved = path.resolve()
+    text = str(resolved)
+    prefix = "\\\\?\\"
+    return Path(text[len(prefix) :]) if text.startswith(prefix) else resolved
+
+
 def contained(root: Path, relative: str) -> Path:
     """Resolve portable relative names without escaping the configured directory."""
     path = PurePosixPath(relative)
@@ -30,8 +45,9 @@ def contained(root: Path, relative: str) -> Path:
         or ".." in path.parts
     ):
         raise ValueError("Use a relative path within the selected folder")
-    result = (root / relative).resolve()
-    if result == root.resolve() or not result.is_relative_to(root.resolve()):
+    result = _canonical(root / relative)
+    root_resolved = _canonical(root)
+    if result == root_resolved or not result.is_relative_to(root_resolved):
         raise ValueError("Path is outside the selected folder")
     return result
 
