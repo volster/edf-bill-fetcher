@@ -8,6 +8,8 @@ semver-friendly.
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-19
+
 ### Added
 
 - Explanatory tooltips across the desktop app's controls, and a **Help** menu
@@ -43,11 +45,23 @@ semver-friendly.
   volumes. Existing catalogues migrate with their account IDs, saved drafts and
   original links; source installations retain a compatible local SQLite option.
 
+### Fixed
+
+- A hidden review-workbook payload chunk starting with `+` (a valid base64
+  character) was silently corrupted by the formula-injection guard that
+  prefixes an apostrophe to cells starting with `+`, `-`, `=` or `@`, breaking
+  the round trip on decode.
+- Signing out awaited the `/logout` request before clearing local session
+  state; a background session-refresh poll already in flight could resolve
+  afterward and re-populate the account, leaving the old authenticated view
+  mounted behind the sign-in screen.
+
 ### Removed
 
 - The `tomli` backport dependency and its `sys.version_info` branch in
   `helpers/version.py`, now that Python 3.10 (which lacked the standard-library
   `tomllib`) is no longer supported.
+- Python 3.13 support, dropped from the CI matrix and bootstrap launcher.
 
 ## [0.6.0] - 2026-12-18
 

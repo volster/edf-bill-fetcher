@@ -7,7 +7,7 @@ from pathlib import Path
 
 import tomllib
 
-_DEFAULT_VERSION = "0.6.0"
+_DEFAULT_VERSION = "0.7.0"
 _DISTRIBUTION = "edf-bill-fetcher"
 _MODULE_DIR = Path(__file__).resolve().parent
 
