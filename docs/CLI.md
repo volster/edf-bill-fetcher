@@ -144,7 +144,7 @@ objects containing `records`, not a complete v3 result. Use the compatibility
 `records.json` files for comparisons.
 
 
-## Mixed intake and persistent review commands (`feature/web-ui`)
+## Mixed intake and persistent review commands
 
 ```console
 python main.py --inspect "evidence" --output-dir "inspection"

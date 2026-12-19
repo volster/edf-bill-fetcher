@@ -2,7 +2,7 @@
 
 [Web quick start](../README.md) · [Documentation index](README.md) · [Source setup](BUILDING.md) · [Architecture](ARCHITECTURE.md)
 
-The `feature/web-ui` branch adds a browser interface to the same extraction,
+The browser workspace is a browser interface to the same extraction,
 analysis, corrections and publication services used by desktop and CLI. It can
 run from a Python installation or Docker. The web server processes evidence;
 visiting computers need only a browser. No VNC is involved.

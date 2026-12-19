@@ -159,6 +159,7 @@ ignore = [
 "tests/*" = ["T20", "PT011", "PT012", "D", "S101"]  # tests don't require docstrings (D); S101 allows asserts
 "edf_bill_fetcher/io/cli.py" = ["T201"]
 "edf_bill_fetcher/writers/__init__.py" = ["T201"]
+"edf_bill_fetcher/web/launch.py" = ["T201"]
 
 [tool.ruff.format]
 quote-style = "double"

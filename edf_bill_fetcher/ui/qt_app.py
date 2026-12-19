@@ -340,6 +340,15 @@ class EvidenceWindow(QMainWindow):
         )
         self.sources: dict[str, PathField] = {}
         source_details = {
+            "auto_dir": (
+                "A folder or mixed collection to inspect automatically: PDFs, PST/OST "
+                "archives, EML/MSG messages, account-history exports and ZIPs are detected "
+                "and sorted for you."
+            ),
+            "intake_plan": (
+                "An intake.json inventory from a previous Inspect evidence… run, so the "
+                "same reviewed selection is reused without inspecting the files again."
+            ),
             "pdf_dir": (
                 "A folder of EDF PDF bills and credit notes, including merged or scanned "
                 "PDFs. Scanned pages use local OCR."

@@ -78,7 +78,7 @@ Desktop and CLI analysis do not require a database server.
 
 ## Analysis and report options
 
-On `feature/web-ui`, **All analysis settings…** in desktop and the browser
+**All analysis settings…** in desktop and the browser
 settings panel expose the complete typed configuration; desktop keeps these
 additional values in `advanced_config`. CLI accepts the same flat keys. A saved
 result retains the settings used for its accepted analysis.

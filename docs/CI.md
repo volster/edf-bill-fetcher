@@ -15,10 +15,11 @@ successful CI for the source revision recorded in `build-provenance.json`.
 Manual builds remain labelled `manual-unvalidated`. Tagged releases validate
 and build the tagged revision before publication.
 
-The web branch also requires three browser engines, a real PostgreSQL account/
-permission/upgrade contract job, and amd64/arm64 container checks. Installed
-container OCR, review publication and original preservation run against
-PostgreSQL. The aggregate validation job requires all of these jobs to succeed.
+CI also requires three browser engines, a real PostgreSQL account/
+permission/upgrade contract job, and amd64/arm64 container checks for the
+browser workspace. Installed container OCR, review publication and original
+preservation run against PostgreSQL. The aggregate validation job requires
+all of these jobs, plus the nine OS/Python legs, to succeed.
 
 ## Workflow and artifact map
 
@@ -167,9 +168,9 @@ defaults. When JSON identities or pound-sign field names differ across platforms
 check file decoding before weakening the identity validation.
 
 
-## Web branch validation
+## Browser workspace validation
 
-`feature/web-ui` runs the native Python/OS matrix with the optional web extra,
+CI runs the native Python/OS matrix with the optional web extra,
 plus three isolated Playwright jobs (Chromium, Firefox and WebKit). Browser jobs
 regenerate OpenAPI input types and require a clean generated diff before checking
 formatting and building static assets. TypeScript also checks browser tests and
@@ -182,4 +183,4 @@ The container matrix builds and loads linux/amd64 and linux/arm64 images, then
 checks installed processing capabilities and packaged browser assets. It does
 not publish images. Required validation waits for the Python, browser and
 container matrices and PostgreSQL contracts. Desktop release workflows remain tied to their existing
-release branches; web branch CI does not relabel a desktop build as validated.
+release branches; the browser/container/PostgreSQL jobs do not relabel a desktop build as validated.

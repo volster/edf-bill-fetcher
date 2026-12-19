@@ -86,6 +86,13 @@ def main(argv: list[str] | None = None) -> None:
         )
     except ValueError as error:
         parser.error(str(error))
+    from edf_bill_fetcher.helpers.terminal import terminal_link
+
+    display_host = "localhost" if options.host in ("0.0.0.0", "::") else options.host
+    url = f"http://{display_host}:{options.port}"
+    print(f"Serving the browser workspace at {terminal_link(url)}")
+    if options.host in ("0.0.0.0", "::"):
+        print(f"(bound to {options.host}; also reachable at this machine's LAN address)")
     uvicorn.run(
         application,
         host=options.host,

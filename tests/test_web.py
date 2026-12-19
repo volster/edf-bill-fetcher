@@ -598,7 +598,7 @@ def test_server_startup_marks_old_running_jobs_interrupted_and_locks_workspace(t
     app.state.store.engine.dispose()
 
 
-def test_server_cli_creates_accounts_and_captures_explicit_roots(tmp_path, monkeypatch):
+def test_server_cli_creates_accounts_and_captures_explicit_roots(tmp_path, monkeypatch, capsys):
     import uvicorn
 
     from edf_bill_fetcher.web.launch import main
@@ -624,6 +624,9 @@ def test_server_cli_creates_accounts_and_captures_explicit_roots(tmp_path, monke
     assert server.call_args.kwargs["host"] == "0.0.0.0"
     assert server.call_args.kwargs["port"] == 8765
     assert server.call_args.kwargs["workers"] == 1
+    printed = capsys.readouterr().out
+    assert "http://localhost:8765" in printed
+    assert "bound to 0.0.0.0" in printed
     for spec in ["missing-equals", "same=" + str(tmp_path / "missing")]:
         with pytest.raises(SystemExit):
             main(["--data", str(tmp_path / "data"), "--source-root", spec])

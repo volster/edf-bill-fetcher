@@ -228,7 +228,7 @@ and their display explicitly identifies their historical all-record scope.
 
 ## Browser workspace and shared intake
 
-On `feature/web-ui`, `web/api.py` owns authenticated HTTP/CSRF boundaries,
+The browser workspace's `web/api.py` owns authenticated HTTP/CSRF boundaries,
 `web/contracts.py` validates captured requests, and `web/storage.py` stores
 metadata in PostgreSQL (Compose default) or local SQLite through SQLAlchemy/Alembic.
 Relational accounts, sessions, workspaces and memberships are separate from

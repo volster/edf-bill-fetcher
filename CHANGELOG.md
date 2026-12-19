@@ -26,8 +26,8 @@ semver-friendly.
   uploads, original documents, reports, events, drafts and queued jobs.
 - Added PostgreSQL isolation, concurrency and migration checks to required CI,
   plus browser coverage for first-login setup and live workspace sharing.
-- A desktop **Launch Web Server** action (Tools menu) that starts the same
-  `edf-web` server the CLI exposes, against the same source root and database.
+- `edf-web`, `python main.py --web` and the Docker image now print the
+  server's address as a clickable terminal link once it is ready.
 
 ### Changed
 

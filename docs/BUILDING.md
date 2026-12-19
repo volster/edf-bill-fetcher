@@ -1,6 +1,6 @@
 # Run, develop and build from source
 
-[Documentation index](README.md) · [Download a build](../README.md#download-a-build)
+[Documentation index](README.md) · [Download a build](../README.md#download-a-desktop-build)
 
 Install Git and either Conda or **64-bit Python 3.11**. Application environments
 using Python 3.12 and 3.13 are also tested; dependencies do not yet support Python
@@ -17,12 +17,11 @@ cd edf-bill-fetcher
 
 ## Browser and Docker distribution
 
-The separate `feature/web-ui` branch supports a React browser workspace served by
-Python, either directly or in a Docker container. This also supports LAN hosting;
-Docker is optional. Switch to that branch before following the
-[web setup and build commands](WEB_UI.md). Building frontend assets requires
-Node 24; runtime processing still needs the native prerequisites below.
-Desktop executable builds retain their existing workflow.
+This checkout also supports a React browser workspace served by Python, either
+directly or in a Docker container. This also supports LAN hosting; Docker is
+optional. Follow the [web setup and build commands](WEB_UI.md). Building
+frontend assets requires Node 24; runtime processing still needs the native
+prerequisites below. Desktop executable builds retain their existing workflow.
 
 ## Automatic environment setup
 

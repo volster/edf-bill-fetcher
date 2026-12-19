@@ -170,11 +170,10 @@ npm run build --prefix frontend
 edf-web --data web-data
 ```
 
-Open **<http://127.0.0.1:8000>**, sign in with `admin` / `admin` on a new installation,
-and complete account setup. Later launches only need `edf-web --data web-data`
-from the same environment. `python main.py --web` accepts the same server options,
-and the desktop app can start the same server from its **Tools → Launch Web
-Server…** menu action.
+Open the address printed in the terminal (also `http://127.0.0.1:8000` by
+default), and sign in with `admin` / `admin` on a new installation to complete
+account setup. Later launches only need `edf-web --data web-data` from the
+same environment. `python main.py --web` accepts the same server options.
 
 Set `EDF_DATABASE_URL` to connect a source installation to PostgreSQL. Without
 it, the app keeps a local SQLite database with the same account, workspace and
@@ -197,14 +196,11 @@ EDF_WEB_PORT=8000
 
 Run `docker compose up -d` again to apply the settings.
 
-**From source or the desktop app:** start the server with:
+**From source:** start the server with:
 
 ```console
 edf-web --data web-data --host 0.0.0.0 --port 8000
 ```
-
-or tick **Allow connections from other computers** in the desktop's **Launch Web
-Server…** dialog, which passes the same options through.
 
 On the other computer, open the host's LAN address, for example
 **`http://192.168.1.20:8000`**. Use your host's actual address and allow the chosen
