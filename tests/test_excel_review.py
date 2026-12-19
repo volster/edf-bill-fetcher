@@ -484,6 +484,45 @@ def test_long_history_and_forecast_survive_excel_numeric_serialization(review_pa
     assert state["review_history"] == []
 
 
+def test_payload_chunk_starting_with_special_characters_survives_round_trip(tmp_path):
+    """A base64 payload chunk can start with "+", "-", "=" or "@" by pure
+    chance (all are valid base64 alphabet characters). literal_cell's
+    formula-injection guard apostrophe-prefixes exactly those leading
+    characters for user-facing report cells, which would silently corrupt
+    the hidden payload sheet's round trip if used there too — it is not,
+    by design, so a chunk written the same way the payload writer does
+    must come back unchanged."""
+    from openpyxl import Workbook, load_workbook
+
+    for leading in "+-=@":
+        chunk = leading + "restofbase64chunkdata=="
+        path = tmp_path / f"payload-{ord(leading)}.xlsx"
+        wb = Workbook()
+        cell = wb.active.cell(row=1, column=1, value=chunk)
+        cell.data_type = "s"
+        wb.save(path)
+        reloaded = load_workbook(path)
+        assert reloaded.active.cell(row=1, column=1).value == chunk
+
+
+def test_literal_cell_would_corrupt_a_leading_special_character_chunk(tmp_path):
+    """Documents why the payload writer bypasses literal_cell: its
+    formula-injection guard is correct for user-facing report cells but
+    would break base64 chunk round-tripping if applied to the hidden
+    payload sheet."""
+    from openpyxl import Workbook, load_workbook
+
+    from edf_bill_fetcher.helpers.excel_utils import literal_cell
+
+    chunk = "+restofbase64chunkdata=="
+    path = tmp_path / "literal-cell-payload.xlsx"
+    wb = Workbook()
+    literal_cell(wb.active, 1, 1, chunk)
+    wb.save(path)
+    reloaded = load_workbook(path)
+    assert reloaded.active.cell(row=1, column=1).value == "'" + chunk
+
+
 def test_cleared_invoice_reference_stays_blank_in_next_review(review_pack, tmp_path):
     path, _, _ = review_pack
     amend(
