@@ -420,7 +420,11 @@ class EvidenceReviewPage(QWidget):
         layout.setSpacing(10)
         header = QHBoxLayout()
         header.addWidget(label("Review evidence", "title"), 1)
-        self.open_button = button("Open analysis…", self.pick_analysis)
+        self.open_button = button(
+            "Open analysis…",
+            self.pick_analysis,
+            tooltip="Open a saved result.json or an amended Excel workbook for review.",
+        )
         header.addWidget(self.open_button)
         layout.addLayout(header)
         self.summary = label(
@@ -437,27 +441,54 @@ class EvidenceReviewPage(QWidget):
         self.search.setPlaceholderText("Search invoice, account, text or filename…")
         self.search.setClearButtonEnabled(True)
         self.search.setAccessibleName("Search saved evidence")
+        self.search.setToolTip(
+            "Filter the table below by invoice, account, extracted text or filename."
+        )
         filters.addWidget(self.search, 1)
         self.category = QComboBox()
         self.category.addItems(CATEGORIES)
         self.category.setAccessibleName("Evidence category")
+        self.category.setToolTip("Show only records of this kind.")
         filters.addWidget(self.category)
         self.availability = QComboBox()
         self.availability.addItems(("All sources", "Available sources", "Unavailable sources"))
         self.availability.setAccessibleName("Source availability filter")
+        self.availability.setToolTip(
+            "Show only records whose original source file is, or is not, available."
+        )
         filters.addWidget(self.availability)
         layout.addLayout(filters)
         review_actions = QHBoxLayout()
-        self.edit_record = button("Edit selected record", self._edit_selected)
-        self.undo_button = button("Undo", lambda: self._history(False))
-        self.redo_button = button("Redo", lambda: self._history(True))
+        self.edit_record = button(
+            "Edit selected record",
+            self._edit_selected,
+            tooltip="Correct the fields of the selected record, or exclude it, in the Correct record tab.",
+        )
+        self.undo_button = button(
+            "Undo", lambda: self._history(False), tooltip="Undo the last draft edit."
+        )
+        self.redo_button = button(
+            "Redo", lambda: self._history(True), tooltip="Redo the last undone edit."
+        )
         for action in (self.edit_record, self.undo_button, self.redo_button):
             review_actions.addWidget(action)
         layout.addLayout(review_actions)
         export_actions = QHBoxLayout()
-        self.save_draft = button("Save draft", self.save_progress)
-        self.preview_changes = button("Preview changes", self.preview_draft)
-        self.regenerate = button("Create reviewed pack", self.regenerate_draft)
+        self.save_draft = button(
+            "Save draft",
+            self.save_progress,
+            tooltip="Save your edits; they do not change the accepted analysis.",
+        )
+        self.preview_changes = button(
+            "Preview changes",
+            self.preview_draft,
+            tooltip="See the effect of your draft edits on the figures before creating a new pack.",
+        )
+        self.regenerate = button(
+            "Create reviewed pack",
+            self.regenerate_draft,
+            tooltip="Apply your draft edits and build a new evidence pack and outputs.",
+        )
         for action in (self.save_draft, self.preview_changes, self.regenerate):
             export_actions.addWidget(action)
         layout.addLayout(export_actions)
@@ -482,6 +513,9 @@ class EvidenceReviewPage(QWidget):
         self.table = QTableView()
         self.table.setModel(self.proxy)
         self.table.setAccessibleName("Saved evidence records")
+        self.table.setToolTip(
+            "Select a record to inspect it and compare it with its original source."
+        )
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.table.setEditTriggers(QAbstractItemView.EditTrigger.NoEditTriggers)
@@ -500,14 +534,19 @@ class EvidenceReviewPage(QWidget):
         self.details.setReadOnly(True)
         self.details.setPlaceholderText("Select a record to inspect all preserved fields.")
         self.details.setAccessibleName("Record details")
+        self.details.setToolTip("Every preserved field of the selected record.")
         self.extracted_text = QPlainTextEdit()
         self.extracted_text.setReadOnly(True)
         self.extracted_text.setAccessibleName("Original extracted PDF text")
+        self.extracted_text.setToolTip("The raw text the parser read from the original page.")
         self.details_tabs.addTab(self.details, "Record details")
         self.details_tabs.addTab(self.extracted_text, "Extracted text")
         self.run_notes = QPlainTextEdit()
         self.run_notes.setReadOnly(True)
         self.run_notes.setAccessibleName("Saved analysis review notes")
+        self.run_notes.setToolTip(
+            "Notes from when this analysis was created, such as data-quality warnings."
+        )
         self.details_tabs.addTab(self.run_notes, "Review notes")
         self.editor = RecordEditor()
         self.revisions = RevisionPanel()
@@ -533,6 +572,9 @@ class EvidenceReviewPage(QWidget):
         preview.addWidget(label("Original source", "sectionTitle"))
         self.source_choices = QComboBox()
         self.source_choices.setAccessibleName("Original source occurrence")
+        self.source_choices.setToolTip(
+            "A record can occur in more than one original file; choose which occurrence to view."
+        )
         self.source_choices.setMinimumContentsLength(12)
         self.source_choices.setSizeAdjustPolicy(
             QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
@@ -554,23 +596,33 @@ class EvidenceReviewPage(QWidget):
         self.preview_scroll.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Ignored)
         preview.addWidget(self.preview_scroll, 1)
         controls = QHBoxLayout()
-        self.previous = button("‹", lambda: self.page.setValue(self.page.value() - 1))
+        self.previous = button(
+            "‹", lambda: self.page.setValue(self.page.value() - 1), tooltip="Previous page"
+        )
         self.previous.setAccessibleName("Previous PDF page")
         controls.addWidget(self.previous)
         self.page = QSpinBox()
         self.page.setRange(1, 1)
         self.page.setPrefix("Page ")
         self.page.setAccessibleName("PDF page number")
+        self.page.setToolTip("Jump to a page of the original document.")
         controls.addWidget(self.page)
-        self.next = button("›", lambda: self.page.setValue(self.page.value() + 1))
+        self.next = button(
+            "›", lambda: self.page.setValue(self.page.value() + 1), tooltip="Next page"
+        )
         self.next.setAccessibleName("Next PDF page")
         controls.addWidget(self.next)
         self.zoom = QComboBox()
         self.zoom.addItems(("Fit width", "100%", "150%", "200%"))
         self.zoom.setAccessibleName("PDF preview zoom")
+        self.zoom.setToolTip("Change the preview's zoom level.")
         controls.addWidget(self.zoom, 1)
         preview.addLayout(controls)
-        self.open_source = button("Open original file", self._open_source)
+        self.open_source = button(
+            "Open original file",
+            self._open_source,
+            tooltip="Open the original PDF/email in its own application.",
+        )
         preview.addWidget(self.open_source, 0, Qt.AlignmentFlag.AlignLeft)
         self.splitter.addWidget(right)
         self.splitter.setChildrenCollapsible(False)

@@ -10,6 +10,7 @@ import tempfile
 from pathlib import Path
 
 from edf_bill_fetcher.helpers.build_info import build_metadata
+from edf_bill_fetcher.helpers.docs import HELP_TOPICS
 
 HIDDEN_IMPORTS = (
     "PySide6.QtCore",
@@ -61,13 +62,25 @@ def main() -> None:
         # Its default is to warn on a failed outer signature; distribution must fail.
         environment["PYINSTALLER_STRICT_BUNDLE_CODESIGN_ERROR"] = "1"
         environment["PYINSTALLER_VERIFY_BUNDLE_SIGNATURE"] = "1"
+    repo_root = Path(__file__).resolve().parent
+    # In-app Help reads these same guides from the source tree when not
+    # frozen (edf_bill_fetcher/helpers/docs.py); bundle the identical files
+    # here so a packaged build shows the same content with no copy to keep
+    # in sync by hand.
+    help_data = [
+        f"--add-data={repo_root / relative}{os.pathsep}edf_bill_fetcher/data/help"
+        for _key, _heading, relative in HELP_TOPICS
+    ]
     with tempfile.TemporaryDirectory(prefix="edf-build-") as directory:
         metadata = Path(directory) / "build-info.json"
-        metadata.write_text(
-            json.dumps(build_metadata(Path(__file__).resolve().parent)), encoding="utf-8"
-        )
+        metadata.write_text(json.dumps(build_metadata(repo_root)), encoding="utf-8")
         subprocess.run(
-            [*command, f"--add-data={metadata}{os.pathsep}edf_bill_fetcher/data", "main.py"],
+            [
+                *command,
+                f"--add-data={metadata}{os.pathsep}edf_bill_fetcher/data",
+                *help_data,
+                "main.py",
+            ],
             env=environment,
             check=True,
         )

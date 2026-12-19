@@ -8,6 +8,27 @@ semver-friendly.
 
 ## [Unreleased]
 
+### Added
+
+- Explanatory tooltips across the desktop app's controls, and a **Help** menu
+  (also <kbd>F1</kbd>) that renders the README and the "Using the app" guides
+  inside the app itself, from the same Markdown files published in `docs/`.
+
+### Changed
+
+- The README points to GitHub Releases, which need no sign-in, as the primary
+  download. The CI workflow artifact (which needs a GitHub sign-in and isn't
+  practically available to most users) is no longer mentioned there; it is
+  still documented in `docs/CI.md` and `docs/BUILDING.md` for contributors.
+- Minimum supported Python raised to 3.11; the CI matrix and bootstrap
+  launcher now target Python 3.11–3.13 instead of 3.10–3.12.
+
+### Removed
+
+- The `tomli` backport dependency and its `sys.version_info` branch in
+  `helpers/version.py`, now that Python 3.10 (which lacked the standard-library
+  `tomllib`) is no longer supported.
+
 ## [0.6.0] - 2026-12-18
 
 A large accumulation of unreleased work (claims and complaint packs, the

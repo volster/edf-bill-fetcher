@@ -182,7 +182,7 @@ def test_build_main_reports_missing_cli_and_dispatch_errors(tmp_path, monkeypatc
 
 
 def test_unsupported_python_fails_before_installation(monkeypatch, tmp_path):
-    monkeypatch.setattr(bootstrap.sys, "version_info", (3, 13))
+    monkeypatch.setattr(bootstrap.sys, "version_info", (3, 10))
     monkeypatch.setattr(
         bootstrap, "run", lambda command: pytest.fail("Must reject Python before running setup")
     )

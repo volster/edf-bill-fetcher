@@ -92,22 +92,35 @@ class RecordEditor(QWidget):
             self.fields[field] = control
             form.addRow(field, control)
         self.include = QCheckBox("Include this record in the analysis and bundle")
+        self.include.setToolTip(
+            "Exclude without redacting: the PDF stays whole and the original observation is kept."
+        )
         form.addRow(self.include)
         self.status = QComboBox()
         for title, value in STATUS_LABELS:
             self.status.addItem(title, value)
+        self.status.setToolTip("Track whether you have checked this record against its original.")
         form.addRow("Review state", self.status)
         self.reason = QPlainTextEdit()
         self.reason.setAccessibleName("Reason for review changes")
         self.reason.setPlaceholderText("What did you verify or change, and why?")
+        self.reason.setToolTip("What did you verify or change, and why?")
         self.reason.setFixedHeight(65)
         form.addRow("Reason", self.reason)
         area.setWidget(content)
         layout.addWidget(area, 1)
         actions = QHBoxLayout()
-        self.apply_button = button("Apply to draft", self.apply)
+        self.apply_button = button(
+            "Apply to draft", self.apply, tooltip="Save these edits to the review draft."
+        )
         actions.addWidget(self.apply_button)
-        actions.addWidget(button("Reset form", self.reset))
+        actions.addWidget(
+            button(
+                "Reset form",
+                self.reset,
+                tooltip="Discard unapplied edits and reload this record's current draft values.",
+            )
+        )
         layout.addLayout(actions)
         self.setEnabled(False)
 
@@ -254,6 +267,9 @@ class RevisionPanel(QWidget):
         self.tree.setMinimumHeight(100)
         self.tree.setMaximumHeight(180)
         self.tree.setAccessibleName("Bill revision relationships")
+        self.tree.setToolTip(
+            "Suggested and decided bill relationships; select one to compare it below."
+        )
         layout.addWidget(self.tree, 1)
         selectors = QFormLayout()
         selectors.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
@@ -267,7 +283,9 @@ class RevisionPanel(QWidget):
                 QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon
             )
         self.older.setAccessibleName("Earlier bill")
+        self.older.setToolTip("Choose a record from the list; typed text alone does not select it.")
         self.newer.setAccessibleName("Later bill or cancellation credit")
+        self.newer.setToolTip("Choose a record from the list; typed text alone does not select it.")
         selectors.addRow("Earlier bill", self.older)
         selectors.addRow("Later bill / credit", self.newer)
         layout.addLayout(selectors)
@@ -280,8 +298,20 @@ class RevisionPanel(QWidget):
         self.compare.setMaximumHeight(230)
         layout.addWidget(self.compare, 1)
         sources = QVBoxLayout()
-        sources.addWidget(button("Show earlier source", lambda: self._show(self.older)))
-        sources.addWidget(button("Show later source", lambda: self._show(self.newer)))
+        sources.addWidget(
+            button(
+                "Show earlier source",
+                lambda: self._show(self.older),
+                tooltip="Open the earlier bill's original page.",
+            )
+        )
+        sources.addWidget(
+            button(
+                "Show later source",
+                lambda: self._show(self.newer),
+                tooltip="Open the later bill or credit's original page.",
+            )
+        )
         layout.addLayout(sources)
         self.decision = QComboBox()
         for title, value in (
@@ -290,13 +320,23 @@ class RevisionPanel(QWidget):
             ("Reject relationship", "rejected"),
         ):
             self.decision.addItem(title, value)
+        self.decision.setToolTip(
+            "Whether this pair is genuinely a replacement/credit relationship."
+        )
         layout.addWidget(self.decision)
         self.reason = QPlainTextEdit()
         self.reason.setFixedHeight(55)
         self.reason.setPlaceholderText("Explain the source evidence supporting your decision")
         self.reason.setAccessibleName("Reason for bill revision decision")
+        self.reason.setToolTip("Explain the source evidence supporting your decision.")
         layout.addWidget(self.reason)
-        layout.addWidget(button("Save decision to draft", self.save_relationship))
+        layout.addWidget(
+            button(
+                "Save decision to draft",
+                self.save_relationship,
+                tooltip="Save this relationship decision to the review draft.",
+            )
+        )
         self.tree.itemSelectionChanged.connect(self._selected)
         self.older.currentIndexChanged.connect(self._compare)
         self.newer.currentIndexChanged.connect(self._compare)

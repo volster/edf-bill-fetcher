@@ -188,9 +188,9 @@ def venv_command(directory: Path, *, check: bool) -> list[str]:
     if not python.is_file():
         if check:
             raise RuntimeError("The virtual environment does not exist. Run setup without --check.")
-        if sys.version_info[:2] not in {(3, 10), (3, 11), (3, 12)}:
+        if sys.version_info[:2] not in {(3, 11), (3, 12), (3, 13)}:
             raise RuntimeError(
-                "Creating a venv requires Python 3.10, 3.11 or 3.12; 3.11 is recommended."
+                "Creating a venv requires Python 3.11, 3.12 or 3.13; 3.11 is recommended."
             )
         if directory.exists() and (not directory.is_dir() or any(directory.iterdir())):
             raise RuntimeError(
@@ -252,7 +252,7 @@ def main(argv: list[str] | None = None) -> int:
                 *python,
                 "-c",
                 "import sys, struct; sys.exit("
-                "'Use a Python 3.10-3.12 environment' if not (3, 10) <= sys.version_info[:2] <= (3, 12) "
+                "'Use a Python 3.11-3.13 environment' if not (3, 11) <= sys.version_info[:2] <= (3, 13) "
                 "else 'Use a 64-bit Python environment' if struct.calcsize('P') != 8 else 0)",
             ]
         )

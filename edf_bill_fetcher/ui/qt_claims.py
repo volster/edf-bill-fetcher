@@ -80,10 +80,21 @@ class ClaimDialog(QDialog):
         self.groups.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.groups.setMaximumHeight(150)
         self.groups.setAccessibleName("Consolidated claim groups")
+        self.groups.setToolTip(
+            "Select a claim group to edit its scope, credits and overlap review."
+        )
         outer.addWidget(self.groups)
         actions = QHBoxLayout()
-        actions.addWidget(button("New group", self.new_group))
-        actions.addWidget(button("Remove group", self.remove_group))
+        actions.addWidget(
+            button("New group", self.new_group, tooltip="Start a new consolidated claim group.")
+        )
+        actions.addWidget(
+            button(
+                "Remove group",
+                self.remove_group,
+                tooltip="Delete the selected group; its documents remain available for another group.",
+            )
+        )
         actions.addStretch()
         outer.addLayout(actions)
         from PySide6.QtWidgets import QTabWidget
@@ -99,7 +110,13 @@ class ClaimDialog(QDialog):
         self.publish = buttons.addButton(
             "Create reviewed pack", QDialogButtonBox.ButtonRole.ActionRole
         )
+        self.publish.setToolTip(
+            "Save everything here, then build a new pack with these claims applied."
+        )
         self.publish.clicked.connect(self.publish_pack)
+        buttons.button(QDialogButtonBox.StandardButton.Save).setToolTip(
+            "Save all groups, overlap decisions and complaint text to the review draft."
+        )
         buttons.button(QDialogButtonBox.StandardButton.Save).clicked.connect(self.save_all)
         buttons.rejected.connect(self.reject)
         outer.addWidget(buttons)
@@ -127,7 +144,11 @@ class ClaimDialog(QDialog):
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
         self.claim_id, self.title = QLineEdit(), QLineEdit()
         self.claim_id.setAccessibleName("Claim group identifier")
+        self.claim_id.setToolTip(
+            "A short identifier for this group, used elsewhere to refer to it."
+        )
         self.title.setAccessibleName("Claim group title")
+        self.title.setToolTip("A short description of what this group of documents is challenging.")
         self.status = QComboBox()
         for text, key in (
             ("Draft", "draft"),
@@ -135,9 +156,17 @@ class ClaimDialog(QDialog):
             ("Withdrawn", "withdrawn"),
         ):
             self.status.addItem(text, key)
+        self.status.setToolTip(
+            "Only 'Reviewed for totaling' groups contribute to the total; "
+            "'Reviewed' confirms you checked the allocation, not a legal finding."
+        )
         self.challenged, self.reduction = QLineEdit(), QLineEdit()
         self.challenged.setAccessibleName("Consolidated amount challenged")
+        self.challenged.setToolTip("The total amount across this group's challenged documents.")
         self.reduction.setAccessibleName("Reduction sought before relief already received")
+        self.reduction.setToolTip(
+            "What you are asking EDF to reduce, before subtracting credits already allocated below."
+        )
         for title, field in (
             ("Claim ID", self.claim_id),
             ("Title", self.title),
@@ -152,11 +181,13 @@ class ClaimDialog(QDialog):
         self.reason.setPlaceholderText(
             "Identify the charges challenged once, account for earlier demands, and explain the consolidated amount. Reviewed means you checked this allocation; it is not a legal finding."
         )
+        self.reason.setToolTip(self.reason.placeholderText())
         self.account_link.setFixedHeight(60)
         self.account_link.setAccessibleName("Evidence linking different account references")
         self.account_link.setPlaceholderText(
             "Only for account migrations: identify the source linking the accounts and shared meter/supply."
         )
+        self.account_link.setToolTip(self.account_link.placeholderText())
         form.addRow("Scope and source-backed reconciliation", self.reason)
         form.addRow("Account-link evidence, if applicable", self.account_link)
         layout.addLayout(form)
@@ -172,8 +203,15 @@ class ClaimDialog(QDialog):
         self.members.setMinimumHeight(140)
         self.members.setMaximumHeight(220)
         self.members.setAccessibleName("Bills included in the consolidated challenge")
+        self.members.setToolTip("Check every document that represents this same challenged charge.")
         layout.addWidget(self.members)
-        layout.addWidget(button("Show selected bill in evidence workspace", self.reveal_bill))
+        layout.addWidget(
+            button(
+                "Show selected bill in evidence workspace",
+                self.reveal_bill,
+                tooltip="Open the checked bill's original page.",
+            )
+        )
         layout.addWidget(label("Credit allocations", "sectionTitle"))
         layout.addWidget(
             label(
@@ -199,10 +237,25 @@ class ClaimDialog(QDialog):
         self.credits.setColumnWidth(2, 200)
         self.credits.setMinimumHeight(130)
         self.credits.setAccessibleName("Allocations of credits already recorded")
+        self.credits.setToolTip(
+            "Relief already applied to this group; reduces the further reduction requested above."
+        )
         layout.addWidget(self.credits)
         controls = QHBoxLayout()
-        controls.addWidget(button("Add credit allocation", self.add_credit))
-        controls.addWidget(button("Remove selected allocation", self.remove_credit))
+        controls.addWidget(
+            button(
+                "Add credit allocation",
+                self.add_credit,
+                tooltip="Allocate a recorded credit or net credit bill to this group.",
+            )
+        )
+        controls.addWidget(
+            button(
+                "Remove selected allocation",
+                self.remove_credit,
+                tooltip="Remove the selected row from this group's credit allocations.",
+            )
+        )
         layout.addLayout(controls)
         self.group_notes = label("", "hint", wrap=True)
         layout.addWidget(self.group_notes)
@@ -223,15 +276,33 @@ class ClaimDialog(QDialog):
         self.overlaps.header().setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         self.overlaps.setMinimumHeight(140)
         self.overlaps.setAccessibleName("Potentially overlapping claims")
+        self.overlaps.setToolTip(
+            "Select a pair to review whether they double-count the same charge."
+        )
         layout.addWidget(self.overlaps)
         self.overlap_reason = QPlainTextEdit()
         self.overlap_reason.setFixedHeight(100)
         self.overlap_reason.setAccessibleName(
             "Evidence that overlapping claims represent separate charges"
         )
+        self.overlap_reason.setToolTip(
+            "Required to confirm separate charges: cite the evidence that they are not the same demand."
+        )
         layout.addWidget(self.overlap_reason)
-        layout.addWidget(button("Confirm separate charges", self.save_overlap))
-        layout.addWidget(button("Clear selected overlap decision", self.clear_overlap))
+        layout.addWidget(
+            button(
+                "Confirm separate charges",
+                self.save_overlap,
+                tooltip="Record that the selected groups are genuinely separate, with the reason above.",
+            )
+        )
+        layout.addWidget(
+            button(
+                "Clear selected overlap decision",
+                self.clear_overlap,
+                tooltip="Return the selected pair to needing review.",
+            )
+        )
         self.overlaps.itemSelectionChanged.connect(self._select_overlap)
 
     def _build_context(self) -> None:
@@ -245,7 +316,11 @@ class ClaimDialog(QDialog):
         )
         self.complaint_summary, self.requested_outcome = QPlainTextEdit(), QPlainTextEdit()
         self.complaint_summary.setAccessibleName("Complaint summary")
+        self.complaint_summary.setToolTip(
+            "Describe the problem in your own words, for the complaint draft."
+        )
         self.requested_outcome.setAccessibleName("Requested complaint outcome")
+        self.requested_outcome.setToolTip("What you are asking EDF to do about it.")
         self.complaint_summary.setMinimumHeight(120)
         self.requested_outcome.setMinimumHeight(100)
         layout.addWidget(label("Complaint summary", "fieldLabel"))
@@ -253,7 +328,8 @@ class ClaimDialog(QDialog):
         layout.addWidget(label("Outcome requested from EDF", "fieldLabel"))
         layout.addWidget(self.requested_outcome)
         self.include_pack = WrappedCheckBox(
-            "Include a focused complaint pack when creating reviewed outputs"
+            "Include a focused complaint pack when creating reviewed outputs",
+            tooltip="Generate the HTML/Word/PDF complaint draft and its evidence ZIP with the next reviewed pack.",
         )
         layout.addWidget(self.include_pack)
         layout.addWidget(
@@ -431,8 +507,12 @@ class ClaimDialog(QDialog):
         source.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         source.setCurrentIndex(max(0, source.findData(value.get("row_id"))))
         source.setAccessibleName("Source for credit allocation")
+        source.setToolTip("Only recorded negative transactions (credits) can be allocated.")
         amount = QLineEdit(value.get("amount", ""))
         amount.setAccessibleName("Allocated credit amount")
+        amount.setToolTip(
+            "How much of this credit to allocate to the group; can be less than its full value."
+        )
         for title, key in (
             ("Choose treatment…", None),
             ("Cancellation offset", "cancellation_offset"),
@@ -441,9 +521,14 @@ class ClaimDialog(QDialog):
             treatment.addItem(title, key)
         treatment.setCurrentIndex(max(0, treatment.findData(value.get("treatment"))))
         treatment.setAccessibleName("Credit allocation treatment")
+        treatment.setToolTip(
+            "Cancellation offset: explains earlier bill/credit history, not deducted again. "
+            "Already applied relief: reduces the further reduction requested."
+        )
         reason = QLineEdit(value.get("reason", ""))
         reason.setMaxLength(4000)
         reason.setAccessibleName("Reason for this credit allocation")
+        reason.setToolTip("Why this credit applies to this group, and the evidence for it.")
         for column, control in enumerate((source, amount, treatment, reason)):
             self.credits.setCellWidget(row, column, control)
         self.credits.setRowHeight(row, 42)

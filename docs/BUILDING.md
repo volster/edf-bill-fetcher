@@ -3,9 +3,10 @@
 [Documentation index](README.md) · [Download a build](../README.md#download-a-build)
 
 Install Git and either Conda or **64-bit Python 3.11**. Application environments
-using Python 3.10 and 3.12 are also tested; the current dependencies do not support
-Python 3.13 or newer. The bootstrap launcher can use a newer Python when Conda
-will provide the supported project interpreter.
+using Python 3.12 and 3.13 are also tested; dependencies do not yet support Python
+3.14 or newer. On Python 3.13, `numpy` has no prebuilt wheel yet and builds from
+source on first install, which is slower but works. The bootstrap launcher can
+use a newer Python when Conda will provide the supported project interpreter.
 
 Clone the working branch and open a terminal in the checkout:
 
@@ -31,7 +32,7 @@ The bootstrapper:
 2. If found, looks for a registered environment named **edf-bill-fetcher**. It
    reuses that environment, or creates it with Python 3.11 and pip if absent.
 3. If Conda is absent, reuses or creates **.venv** in the checkout using the
-   launcher's Python. Creating this venv requires Python 3.10–3.12.
+   launcher's Python. Creating this venv requires Python 3.11–3.13.
 4. Installs the requested Python extras using `.github/ci-constraints.txt`, checks
    native capabilities including English OCR, then runs the selected action.
 

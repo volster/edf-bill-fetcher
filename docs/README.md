@@ -4,6 +4,9 @@ Start with the [project README](../README.md) to download the app or create your
 first evidence pack. The guides below describe the current working branch;
 older downloads may have different controls or fewer review features.
 
+The app's **Help** menu (or F1) renders the "Using the app" guides below
+inside the app itself, so they are available offline too.
+
 ## Using the app
 
 | Guide | What it covers |

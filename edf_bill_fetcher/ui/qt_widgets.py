@@ -27,25 +27,27 @@ def label(text: str, role: str = "", *, wrap: bool = False) -> QLabel:
     return widget
 
 
-def button(text: str, action: Callable, role: str = "") -> QPushButton:
+def button(text: str, action: Callable, role: str = "", *, tooltip: str = "") -> QPushButton:
     """Create an action with a predictable keyboard focus target."""
     widget = QPushButton(text.replace("&", "&&"))
     widget.setObjectName(role)
     widget.setCursor(Qt.CursorShape.PointingHandCursor)
     widget.clicked.connect(lambda checked=False: action())
+    if tooltip:
+        widget.setToolTip(tooltip)
     return widget
 
 
 class WrappedCheckBox(QCheckBox):
     """Keep long option labels readable without forcing a horizontal scrollbar."""
 
-    def __init__(self, text: str) -> None:
+    def __init__(self, text: str, *, tooltip: str = "") -> None:
         """Use a native indicator and a wrapping caption in one clickable control."""
         super().__init__()
         self.caption = label(text, wrap=True)
         self.caption.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents)
         self.setAccessibleName(text)
-        self.setToolTip(text)
+        self.setToolTip(tooltip or text)
         option = QStyleOptionButton()
         self.initStyleOption(option)
         indicator = self.style().pixelMetric(QStyle.PixelMetric.PM_IndicatorWidth, option, self)
@@ -96,7 +98,7 @@ class Card(QFrame):
 class PathField(QWidget):
     """An editable local path and clearly named browse action."""
 
-    def __init__(self, title: str, hint: str, browse: Callable) -> None:
+    def __init__(self, title: str, hint: str, browse: Callable, *, detail: str = "") -> None:
         """Connect the entire browse button to its source-specific picker."""
         super().__init__()
         self.setObjectName("row")
@@ -113,8 +115,8 @@ class PathField(QWidget):
         self.entry = QLineEdit()
         self.entry.setPlaceholderText("Choose a file or folder…")
         self.entry.setAccessibleName(title)
-        self.entry.setToolTip(hint)
-        self.browse_button = button("Browse…", browse)
+        self.entry.setToolTip(detail or hint)
+        self.browse_button = button("Browse…", browse, tooltip=f"Choose the {title.lower()}.")
         self.browse_button.setAccessibleName("Browse " + title)
         row.addWidget(self.entry, 1)
         row.addWidget(self.browse_button)

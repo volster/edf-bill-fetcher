@@ -7,7 +7,7 @@ name = "edf-bill-fetcher"
 version = "0.6.0"
 description = "EDF Energy billing evidence collector for dispute resolution"
 readme = "README.md"
-requires-python = ">=3.10"
+requires-python = ">=3.11"
 license = "MIT"
 authors = [
     {name = "volster", email = "volster@users.noreply.github.com"}
@@ -16,14 +16,13 @@ classifiers = [
     "Development Status :: 3 - Alpha",
     "Intended Audience :: End Users/Desktop",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
     "Operating System :: OS Independent",
     "Topic :: Office/Business :: Financial",
 ]
 dependencies = [
-    "tomli>=2,<3; python_version < '3.11'",  # Parse the source version manifest on Python 3.10
     "PySide6-Essentials>=6.7,<7",  # Qt desktop controls; no WebEngine dependency
     # === Runtime core (required for any functional report — Excel + PDF + DOCX) ===
     "pandas>=2.0,<3",
@@ -31,15 +30,19 @@ dependencies = [
     "pypdfium2>=4.18,<6",       # Original PDF page previews in the evidence review workspace
     "beautifulsoup4>=4.12,<5",
     "openpyxl>=3.1,<4",
-    "numpy>=1.24,<2",           # Pin <2 — see scipy pin below; numpy-2 stubs require PEP-695 mypy parses.
+    "numpy>=1.24,<2",           # Pin <2 — see scipy pin below.
     "reportlab>=4.5,<5",        # PDF report generation
     "python-docx>=1.1,<2",      # DOCX report generation
     "scipy>=1.10,<1.15",        # rolling stats, normality tests, linregress
-    # NOTE: scipy<1.15 deliberately keeps numpy pinned to <2.0.  numpy-2.x
-    # ships PEP 695 type-alias stubs that mypy 1.x cannot parse when
-    # configured for Python 3.10, breaking the ``mypy .`` step on every
-    # CI matrix cell.  scipy 1.14.x is the last release that compiles
-    # against numpy 1.x, so the bound holds both testing and runtime.
+    # NOTE: scipy<1.15 deliberately keeps numpy pinned to <2.0.  A numpy-2
+    # upgrade is no longer blocked by mypy (it parses numpy-2's PEP 695
+    # type-alias stubs fine once mypy targets Python 3.11+), but numpy 2.x
+    # changed scalar promotion and some array-printing rules, which this
+    # project's financial calculations have not been re-verified against,
+    # and numpy<2 has no prebuilt wheel for Python 3.13 (it builds from
+    # source there, which works but is slower). Treat a numpy-2 upgrade as
+    # its own change, not a side effect of a Python-version bump. scipy
+    # 1.14.x is the last release that compiles against numpy 1.x.
     #
     # libpff-python and statsmodels are core runtime deps.  PST/OST
     # ingestion goes through ``process_pst_file``/``process_ost_file``;
@@ -152,7 +155,7 @@ indent-style = "space"
 skip-magic-trailing-comma = false
 
 [tool.mypy]
-python_version = "3.10"
+python_version = "3.11"
 warn_return_any = true
 warn_unused_configs = true
 disallow_untyped_defs = false

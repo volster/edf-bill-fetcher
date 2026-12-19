@@ -1,5 +1,9 @@
 # EDF Energy Billing Evidence Collector
 
+[![CI](https://github.com/volster/edf-bill-fetcher/actions/workflows/ci.yml/badge.svg?branch=how-its-going)](https://github.com/volster/edf-bill-fetcher/actions/workflows/ci.yml)
+[![Latest release](https://img.shields.io/github/v/release/volster/edf-bill-fetcher)](https://github.com/volster/edf-bill-fetcher/releases)
+[![Licence: MIT](https://img.shields.io/github/license/volster/edf-bill-fetcher)](LICENSE)
+
 Turn a folder of EDF bills and emails into an organised evidence pack you can
 check, correct and use to prepare a billing complaint.
 
@@ -30,10 +34,8 @@ charge or proposed reduction is not a confirmed entitlement to a refund.
 
 ### Download a build
 
-Open [Build Executables on GitHub Actions](https://github.com/volster/edf-bill-fetcher/actions/workflows/matrix_build.yml),
-choose a successful run for `how-its-going`, and download the
-`EDF_Evidence_Collector-…-ci-validated` artifact for your computer from the bottom
-of the run page. GitHub may ask you to sign in to download artifacts.
+Open [Releases](https://github.com/volster/edf-bill-fetcher/releases) and download
+the zip for your computer from the latest release. No GitHub sign-in is needed.
 
 | Your computer | What to open after extracting the download |
 | --- | --- |
@@ -43,8 +45,10 @@ of the run page. GitHub may ask you to sign in to download artifacts.
 
 These builds include the OCR engine and English language data. You do not need
 Python. The Mac build is ad-hoc signed and needs a one-time **Open Anyway**
-approval; it is not Apple-notarized. Build artifacts can expire; see
-[building from source](docs/BUILDING.md) if a download is no longer available.
+approval; it is not Apple-notarized.
+
+For a newer build than the latest release, [run from source](#run-from-source)
+below.
 
 ### Run from source
 
@@ -88,7 +92,7 @@ python main.py
 With venv, activation is optional: run `.\.venv\Scripts\python.exe main.py` on
 Windows or `.venv/bin/python main.py` on macOS/Linux.
 
-**Prefer a manual install?** In your chosen Python 3.10–3.12 environment:
+**Prefer a manual install?** In your chosen Python 3.11–3.13 environment:
 
 ```console
 python -m pip install -c .github/ci-constraints.txt -e ".[msg]"
@@ -134,6 +138,10 @@ as gaps rather than assumed to contain no relevant evidence.
 Keep the whole output folder together, including `result.json` and
 `evidence_files/`. Each desktop run gets a new folder, so earlier packs remain
 available. The [user guide](docs/USER_GUIDE.md) walks through both review routes.
+
+Every control has a tooltip, and **Help** in the menu bar (or <kbd>F1</kbd>)
+opens these same guides inside the app, so you can check them without a
+network connection.
 
 ## Review, correct and regenerate
 
@@ -197,7 +205,7 @@ Use the actual saved-result path printed after extraction. See the
 the selected environment. `python bootstrap.py build` creates an executable for
 the current OS; `python build_all.py` requests all three native builds through
 GitHub. See [building](docs/BUILDING.md) and [development](docs/DEVELOPMENT.md).
-CI covers Python 3.10–3.12 on Windows, macOS and Linux; build/check results belong
+CI covers Python 3.11–3.13 on Windows, macOS and Linux; build/check results belong
 to the revision shown in GitHub Actions and **About this build**.
 
 ## Where to go next

@@ -50,11 +50,18 @@ class ReadinessCard(Card):
         self.body.addWidget(self.summary)
         self.limitations = label("", "feedback", wrap=True)
         self.body.addWidget(self.limitations)
-        self.allow_limited = WrappedCheckBox("Continue with the limitations shown above")
+        self.allow_limited = WrappedCheckBox(
+            "Continue with the limitations shown above",
+            tooltip="Proceed anyway; affected evidence will be reported as a gap rather than extracted.",
+        )
         self.allow_limited.hide()
         self.allow_limited.toggled.connect(self.changed)
         self.body.addWidget(self.allow_limited)
-        self.refresh_button = button("Refresh checks", self.refresh)
+        self.refresh_button = button(
+            "Refresh checks",
+            self.refresh,
+            tooltip="Re-run these checks, for example after installing a missing dependency.",
+        )
         self.body.addWidget(self.refresh_button)
         self.refresh()
 

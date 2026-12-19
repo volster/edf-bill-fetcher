@@ -33,7 +33,7 @@ python ci_pytest.py
 
 That runner executes the suite once and preserves its exit code, JUnit and coverage
 reports. See [coverage guidance](COVERAGE.md) for measurement details. CI runs on
-Python 3.10, 3.11 and 3.12 across Ubuntu, Windows and macOS; a local pass does not
+Python 3.11, 3.12 and 3.13 across Ubuntu, Windows and macOS; a local pass does not
 establish results for the other platforms.
 
 Useful pytest options are `-k expression` to select names, `-x` to stop on the first
@@ -67,6 +67,7 @@ source tests alone do not exercise bundled dependencies.
 | Corrections or review drafts | `application/record_review.py`, `review_session.py`, `io/review_workbook.py`, Qt review widgets; `test_excel_review.py`, `test_native_review.py`, `test_native_review_ui.py`. |
 | Claims and complaint packs | `processors/claim_reconciliation.py`, `io/claim_workbook.py`, `application/complaint_pack.py`; `test_claim_reconciliation.py`, `test_claim_outputs.py`, `test_claim_ui.py`. |
 | Desktop behavior | `ui/qt_app.py` and related Qt modules; `test_qt_desktop.py`, `test_review_gui_2026.py`. |
+| In-app Help | `helpers/docs.py` (`HELP_TOPICS`), `ui/qt_help.py`; `test_qt_desktop.py::test_help_*`. |
 | Output presentation | `io/writers/`, `io/reporters/`, shared table models; `test_output_usability.py`, `test_dispatch_parity.py`. |
 
 Test filenames in the table are under `tests/`. Read the
@@ -188,6 +189,12 @@ Update the guide that owns the changed behavior. User instructions belong in
 Keep the root README readable while retaining enough detail to choose a workflow;
 link full reference material from it. Record notable product changes in
 [CHANGELOG.md](../CHANGELOG.md); historical checks must be labelled as historical.
+
+The app's **Help** menu renders the README and the "Using the app" guides
+in-app, from `HELP_TOPICS` in `helpers/docs.py`; it reads them directly from
+the source tree, and `ci_build.py` bundles the same files, listed there, for a
+packaged build. Adding, removing or renaming one of those guides needs no
+other change to ship it in the app; a guide not listed there is not shown.
 
 Use a commit subject that describes the concrete change. Existing history uses
 both plain subjects and prefixes such as `fix:`, `feat:` and `docs:`; no commit

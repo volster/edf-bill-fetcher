@@ -2,14 +2,10 @@
 
 from __future__ import annotations
 
-import sys
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
-if sys.version_info >= (3, 11):
-    import tomllib
-else:
-    import tomli as tomllib
+import tomllib
 
 _DEFAULT_VERSION = "0.6.0"
 _DISTRIBUTION = "edf-bill-fetcher"

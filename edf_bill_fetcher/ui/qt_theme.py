@@ -81,6 +81,10 @@ QTabBar::tab { background: #E8EDF4; padding: 8px 10px; }
 QTabBar::tab:selected { background: white; color: #AF451E; }
 QLabel#pdfCanvas { background: #E5EAF0; color: #637086; padding: 6px; }
 QSplitter::handle { background: #DCE3EC; }
+QListWidget#helpTopics { background: #EEF3FA; border: none; border-right: 1px solid #DCE3EC; }
+QListWidget#helpTopics::item { padding: 9px 12px; border-radius: 6px; }
+QListWidget#helpTopics::item:selected { background: #2C4562; color: white; }
+QTextBrowser#helpViewer { background: white; border: none; padding: 4px 18px; }
 """
 
 

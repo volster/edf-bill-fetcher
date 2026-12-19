@@ -10,8 +10,9 @@ Apple-registered developer or make Gatekeeper trust the download automatically.
 
 ## First launch
 
-1. Extract the downloaded zip. GitHub Actions downloads wrap the Mac zip inside
-   another zip, so you may need to extract twice.
+1. Extract the downloaded zip. A GitHub Actions workflow-artifact download (not
+   a Release download) wraps the Mac zip inside another zip, so you may need
+   to extract twice in that case.
 2. Inside the `EDF Evidence Collector` folder, drag
    `EDF_Evidence_Collector.app` to Applications. In Finder the `.app` suffix
    may be hidden; the app is the item with the application icon.

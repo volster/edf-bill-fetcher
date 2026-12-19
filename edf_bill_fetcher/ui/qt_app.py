@@ -41,6 +41,7 @@ from edf_bill_fetcher.domain.json_values import freeze_json, object_value
 from edf_bill_fetcher.domain.requests import RunRequest, SourceSelection
 from edf_bill_fetcher.helpers.artifacts import write_json
 from edf_bill_fetcher.models.report_sections import REPORT_SECTIONS
+from edf_bill_fetcher.ui.qt_help import HelpDialog
 from edf_bill_fetcher.ui.qt_jobs import DesktopJob, RunWorker
 from edf_bill_fetcher.ui.qt_readiness import ReadinessCard
 from edf_bill_fetcher.ui.qt_review import EvidenceReviewPage
@@ -137,9 +138,23 @@ class ReportDialog(QDialog):
         self.section_count = label("", "hint", wrap=True)
         sections.body.addWidget(self.section_count)
         tools.addStretch(1)
-        tools.addWidget(button("Select all", lambda: self._select(True), "textButton"))
+        tools.addWidget(
+            button(
+                "Select all",
+                lambda: self._select(True),
+                "textButton",
+                tooltip="Include every section.",
+            )
+        )
         tools.addSpacing(12)
-        tools.addWidget(button("Clear", lambda: self._select(False), "textButton"))
+        tools.addWidget(
+            button(
+                "Clear",
+                lambda: self._select(False),
+                "textButton",
+                tooltip="Include no sections; choose them individually below.",
+            )
+        )
         sections.body.addLayout(tools)
         selected = options.get("sections", [key for key, _ in SECTIONS])
         self.section_checks: dict[str, QCheckBox] = {}
@@ -248,7 +263,12 @@ class EvidenceWindow(QMainWindow):
         self.load_settings()
         self._loading = False
         self._refresh_state()
-        self.menuBar().addAction("About this build…", self._show_about)
+        help_menu = self.menuBar().addMenu("Help")
+        help_menu.addAction("Documentation…", lambda: self._show_help()).setShortcut("F1")
+        help_menu.addAction("Quick start", lambda: self._show_help("quick_start"))
+        help_menu.addAction("Troubleshooting", lambda: self._show_help("troubleshooting"))
+        help_menu.addSeparator()
+        help_menu.addAction("About this build…", lambda: self._show_about())
 
     def _build_ui(self) -> None:
         central = QWidget()
@@ -266,10 +286,21 @@ class EvidenceWindow(QMainWindow):
         navigation.addWidget(label("Evidence\nworkspace", "brand"))
         navigation.addSpacing(32)
         self.nav_buttons = []
+        nav_tooltips = [
+            "Import PDFs, email or account history and create a new evidence pack.",
+            "Render a saved analysis or amended workbook as reports without re-extracting.",
+            "Processing choices for your next extraction: filters, duplicates and SAP records.",
+            "Compare a saved analysis against its original PDFs and correct or exclude records.",
+        ]
         for index, text in enumerate(
             ["Build evidence pack", "Generate reports", "Preferences", "Review evidence"]
         ):
-            action = button(text, lambda checked=False, index=index: self._navigate(index), "nav")
+            action = button(
+                text,
+                lambda checked=False, index=index: self._navigate(index),
+                "nav",
+                tooltip=nav_tooltips[index],
+            )
             action.setCheckable(True)
             self.nav_buttons.append(action)
         for index in (0, 3, 1, 2):
@@ -319,36 +350,70 @@ class EvidenceWindow(QMainWindow):
             "Add one or more sources. We’ll organise them into a single pack.",
         )
         self.sources: dict[str, PathField] = {}
+        source_details = {
+            "pdf_dir": (
+                "A folder of EDF PDF bills and credit notes, including merged or scanned "
+                "PDFs. Scanned pages use local OCR."
+            ),
+            "htm_path": (
+                "One MyAccount export: an HTM/HTML page, or a printed PDF history of "
+                "charges, payments and balances."
+            ),
+            "pst_path": "One Outlook archive file holding emailed EDF bills or correspondence.",
+            "eml_msg_dir": "A folder of individual .eml or .msg email messages and their attachments.",
+        }
         for key, title, hint in [
             ("pdf_dir", "PDF bills", "Folder · PDF"),
             ("htm_path", "Account history", "File · HTM / HTML"),
             ("pst_path", "Outlook archive", "File · PST / OST"),
             ("eml_msg_dir", "Email files", "Folder · EML / MSG"),
         ]:
-            field = PathField(title, hint, lambda key=key: self._pick_source(key))
+            field = PathField(
+                title, hint, lambda key=key: self._pick_source(key), detail=source_details[key]
+            )
             self.sources[key] = field
             self.source_card.body.addWidget(field)
         self.source_card.body.addStretch()
         self.output_card = Card(
             "02  Save & export", "An Excel workbook is included in every evidence pack."
         )
-        destination = PathField("Save to", "Output folder", self._pick_output)
+        destination = PathField(
+            "Save to",
+            "Output folder",
+            self._pick_output,
+            detail="Where the new pack's folder is created. Leave blank to save it beside the first source.",
+        )
         destination.entry.setPlaceholderText("Beside the first source")
         self.fields["output_folder"] = destination.entry
         self.output_card.body.addWidget(destination)
         self.output_card.body.addWidget(label("Pack name", "fieldLabel"))
         name = QLineEdit("EDF_Dispute_Evidence")
         name.setAccessibleName("Evidence pack name")
+        name.setToolTip("Used for the pack's folder and file names. Each run gets its own folder.")
         self.fields["output_name"] = name
         self.output_card.body.addWidget(name)
         self.output_card.body.addWidget(
-            self._check("save_evidence_files", "Include original source files")
+            self._check(
+                "save_evidence_files",
+                "Include original source files",
+                tooltip=(
+                    "Copy the original PDFs/emails into the pack so records can be linked "
+                    "back to their evidence. Needed to review records against their originals."
+                ),
+            )
         )
-        self.include_reports = WrappedCheckBox("Include PDF, Word or HTML reports")
+        self.include_reports = WrappedCheckBox(
+            "Include PDF, Word or HTML reports",
+            tooltip="Also render a report for reading or sharing, in addition to the Excel workbook.",
+        )
         self.output_card.body.addWidget(self.include_reports)
         self.report_summary = label("", "hint", wrap=True)
         self.output_card.body.addWidget(self.report_summary)
-        self.report_settings_button = button("Report settings…", self._open_report_settings)
+        self.report_settings_button = button(
+            "Report settings…",
+            self._open_report_settings,
+            tooltip="Choose the report format and which sections to include.",
+        )
         self.output_card.body.addWidget(
             self.report_settings_button, alignment=Qt.AlignmentFlag.AlignLeft
         )
@@ -374,7 +439,13 @@ class EvidenceWindow(QMainWindow):
             "Use the saved analysis from an earlier run to keep its original calculations and evidence.",
         )
         self.report_input = PathField(
-            "Analysis or workbook", "File · JSON / Excel", self._pick_report_input
+            "Analysis or workbook",
+            "File · JSON / Excel",
+            self._pick_report_input,
+            detail=(
+                "A saved result.json from an earlier evidence pack, or an amended Excel "
+                "workbook exported from one."
+            ),
         )
         self.report_input.entry.setPlaceholderText(
             "Choose result.json from an earlier evidence pack"
@@ -389,19 +460,31 @@ class EvidenceWindow(QMainWindow):
         )
         layout.addWidget(card)
         options = Card("Save your reports")
-        destination = PathField("Save to", "Output folder", self._pick_output)
+        destination = PathField(
+            "Save to",
+            "Output folder",
+            self._pick_output,
+            detail="Where the new report folder is created.",
+        )
         destination.entry.setPlaceholderText("Same location as the selected analysis")
         main_destination = cast(QLineEdit, self.fields["output_folder"])
         destination.entry.textChanged.connect(main_destination.setText)
         main_destination.textChanged.connect(destination.entry.setText)
         options.body.addWidget(destination)
         options.body.addWidget(
-            button("Report settings…", self._open_report_settings),
+            button(
+                "Report settings…",
+                self._open_report_settings,
+                tooltip="Choose the report format and which sections to include.",
+            ),
             alignment=Qt.AlignmentFlag.AlignLeft,
         )
         self.saved_report_summary = label("", "hint", wrap=True)
         options.body.addWidget(self.saved_report_summary)
-        self.report_excel = WrappedCheckBox("Also create an Excel workbook")
+        self.report_excel = WrappedCheckBox(
+            "Also create an Excel workbook",
+            tooltip="Export a fresh Review & Corrections workbook alongside the selected report formats.",
+        )
         self.report_excel.toggled.connect(self._refresh_state)
         options.body.addWidget(self.report_excel)
         options.body.addWidget(
@@ -415,21 +498,27 @@ class EvidenceWindow(QMainWindow):
         layout.addStretch()
         return page
 
-    def _check(self, key: str, text: str) -> QCheckBox:
-        check = WrappedCheckBox(text)
+    def _check(self, key: str, text: str, *, tooltip: str = "") -> QCheckBox:
+        check = WrappedCheckBox(text, tooltip=tooltip)
         check.setChecked(DEFAULTS[key])
         self.checks[key] = check
         return check
 
-    def _text_field(self, parent: Card, key: str, title: str, default: str = "") -> QLineEdit:
+    def _text_field(
+        self, parent: Card, key: str, title: str, default: str = "", *, tooltip: str = ""
+    ) -> QLineEdit:
         parent.body.addWidget(label(title, "fieldLabel"))
         field = QLineEdit(default)
         field.setAccessibleName(title)
+        if tooltip:
+            field.setToolTip(tooltip)
         self.fields[key] = field
         parent.body.addWidget(field)
         return field
 
-    def _amount_field(self, parent: Card, key: str, title: str, value: float) -> None:
+    def _amount_field(
+        self, parent: Card, key: str, title: str, value: float, *, tooltip: str = ""
+    ) -> None:
         parent.body.addWidget(label(title, "fieldLabel"))
         field = QDoubleSpinBox()
         field.setRange(0, 1_000_000_000)
@@ -437,6 +526,8 @@ class EvidenceWindow(QMainWindow):
         field.setPrefix("£ ")
         field.setValue(value)
         field.setAccessibleName(title)
+        if tooltip:
+            field.setToolTip(tooltip)
         self.fields[key] = field
         parent.body.addWidget(field)
 
@@ -445,52 +536,126 @@ class EvidenceWindow(QMainWindow):
             "Preferences", "Fine-tune processing. These choices apply to your next extraction."
         )
         extraction = Card("Bill extraction")
+        extraction_tooltips = {
+            "use_anchors": "Recognise the EDF bill layouts the parsers understand (older, T-series and KI/KCR).",
+            "use_large": (
+                "When a bill's fields can't be parsed directly, fall back to the largest "
+                "amount on the page rather than leaving the charge blank."
+            ),
+            "use_reading_classification": (
+                "Tell actual meter readings apart from estimated ones where the bill states it."
+            ),
+            "use_pdf_fields": "Also capture usage, tariff rates and invoice numbers where present.",
+        }
         for key, title in [
             ("use_anchors", "Recognise common bill patterns"),
             ("use_large", "Use amount fallback when bill fields are missing"),
             ("use_reading_classification", "Identify actual and estimated readings"),
             ("use_pdf_fields", "Extract usage, rates and invoice numbers"),
         ]:
-            extraction.body.addWidget(self._check(key, title))
+            extraction.body.addWidget(self._check(key, title, tooltip=extraction_tooltips[key]))
         layout.addWidget(extraction)
         filters = Card(
             "Accounts & filters",
             "Filtering can exclude evidence. Kept side sheets make those decisions reviewable.",
         )
-        filters.body.addWidget(self._check("use_acc_filter", "Only include a specific account"))
-        self._text_field(filters, "acc_num", "Account number")
-        filters.body.addWidget(self._check("use_domain_filter", "Filter emails by sender"))
+        filters.body.addWidget(
+            self._check(
+                "use_acc_filter",
+                "Only include a specific account",
+                tooltip="Discard evidence for any other account number found in the sources.",
+            )
+        )
+        self._text_field(
+            filters,
+            "acc_num",
+            "Account number",
+            tooltip="Only used when 'Only include a specific account' is checked above.",
+        )
+        filters.body.addWidget(
+            self._check(
+                "use_domain_filter",
+                "Filter emails by sender",
+                tooltip="Only consider emails from the sender domains or addresses below.",
+            )
+        )
         self._text_field(
             filters, "domain_filter", "Sender domains or addresses", "edfenergy.com"
         ).setPlaceholderText("Separate multiple values with commas")
         filters.body.addWidget(
-            self._check("filter_below", "Exclude results below a minimum amount")
+            self._check(
+                "filter_below",
+                "Exclude results below a minimum amount",
+                tooltip="Hide records whose amount is below the minimum set below.",
+            )
         )
-        self._amount_field(filters, "min_amount", "Minimum amount", 50)
+        self._amount_field(
+            filters,
+            "min_amount",
+            "Minimum amount",
+            50,
+            tooltip="Only used when 'Exclude results below a minimum amount' is checked above.",
+        )
         filters.body.addWidget(
-            self._check("save_filtered", "Keep excluded records on a side sheet")
+            self._check(
+                "save_filtered",
+                "Keep excluded records on a side sheet",
+                tooltip="Keep a record of what filtering removed, for review rather than silent loss.",
+            )
         )
-        self._amount_field(filters, "analysis_min", "Minimum charge for bill analysis", 0)
-        self._text_field(filters, "report_account_ref", "Account reference shown on reports")
+        self._amount_field(
+            filters,
+            "analysis_min",
+            "Minimum charge for bill analysis",
+            0,
+            tooltip="Charges below this amount are kept as evidence but excluded from analysis.",
+        )
+        self._text_field(
+            filters,
+            "report_account_ref",
+            "Account reference shown on reports",
+            tooltip="Shown on report cover pages and headers; does not affect extraction.",
+        )
         layout.addWidget(filters)
         duplicates = Card(
             "Duplicate evidence",
             "Supported identities establish duplicates. Matching amounts alone do not.",
         )
+        duplicate_tooltips = {
+            "use_dedup": (
+                "Remove repeated records that share a supported account/meter identity and "
+                "document relationship, not just a matching date and amount."
+            ),
+            "save_dups": "Keep removed duplicates on a side sheet instead of discarding them.",
+            "amalgamate_duplicates": (
+                "When duplicates are removed, carry over any field the kept record is missing "
+                "from the one removed."
+            ),
+        }
         for key, title in [
             ("use_dedup", "Remove supported duplicates across sources"),
             ("save_dups", "Keep removed duplicates on a side sheet"),
             ("amalgamate_duplicates", "Merge missing fields from duplicate records"),
         ]:
-            duplicates.body.addWidget(self._check(key, title))
+            duplicates.body.addWidget(self._check(key, title, tooltip=duplicate_tooltips[key]))
         layout.addWidget(duplicates)
         sap = Card(
             "SAP records & reconciliation",
             "Include contract, meter and financial history supplied by EDF.",
         )
-        sap.body.addWidget(self._check("scan_sap_dumps", "Read SAP records in PDF files"))
         sap.body.addWidget(
-            self._check("generate_reconciliation_sheet", "Compare SAP records with bill evidence")
+            self._check(
+                "scan_sap_dumps",
+                "Read SAP records in PDF files",
+                tooltip="Extract EDF's own contract-history, meter-reading and transaction PDF exports.",
+            )
+        )
+        sap.body.addWidget(
+            self._check(
+                "generate_reconciliation_sheet",
+                "Compare SAP records with bill evidence",
+                tooltip="Requires 'Read SAP records in PDF files'; adds a reconciliation sheet to the workbook.",
+            )
         )
         layout.addWidget(sap)
         layout.addStretch()
@@ -521,13 +686,24 @@ class EvidenceWindow(QMainWindow):
         status.addWidget(self.readiness)
         layout.addLayout(status)
         actions.addStretch(1)
-        self.details_button = button("Details…", self._show_details)
+        self.details_button = button(
+            "Details…",
+            self._show_details,
+            tooltip="Show review notes, warnings and the output folder.",
+        )
         self.details_button.hide()
         actions.addWidget(self.details_button)
-        self.open_folder_button = button("Open folder", self._open_folder)
+        self.open_folder_button = button(
+            "Open folder", self._open_folder, tooltip="Open the output folder for the last run."
+        )
         self.open_folder_button.hide()
         actions.addWidget(self.open_folder_button)
-        self.run_button = button("Create evidence pack", self._start_or_cancel, "primary")
+        self.run_button = button(
+            "Create evidence pack",
+            self._start_or_cancel,
+            "primary",
+            tooltip="Start extraction with your current sources and preferences.",
+        )
         self.run_button.setMinimumWidth(185)
         actions.addWidget(self.run_button)
         layout.addLayout(actions)
@@ -642,6 +818,11 @@ class EvidenceWindow(QMainWindow):
             self.run_button.setText(
                 "Create reviewed pack" if self.review_page.session else "Open saved analysis"
             )
+            self.run_button.setToolTip(
+                "Apply your corrections and build a new pack."
+                if self.review_page.session
+                else "Load the selected result.json or workbook for review."
+            )
             self.run_button.setEnabled(
                 self.review_page.loader is None and self.review_page.impact_worker is None
             )
@@ -653,10 +834,14 @@ class EvidenceWindow(QMainWindow):
             )
         elif page == 2:
             self.run_button.setText("Back to workspace")
+            self.run_button.setToolTip(
+                "Preferences are saved automatically; no action is needed here."
+            )
             self.run_button.setEnabled(True)
             self.readiness.setText("Preferences are saved automatically.")
         elif page == 1:
             self.run_button.setText("Generate reports")
+            self.run_button.setToolTip("Render the selected analysis using your report settings.")
             self.run_button.setEnabled(bool(self.report_input.value()))
             self.readiness.setText(
                 "Saved analysis keeps its original calculations."
@@ -670,6 +855,9 @@ class EvidenceWindow(QMainWindow):
             )
             blocked = self.extraction_readiness.reason_not_ready()
             self.run_button.setText("Create evidence pack")
+            self.run_button.setToolTip(
+                "Start extraction with your current sources and preferences."
+            )
             self.run_button.setEnabled(count > 0 and not blocked)
             summary = f"{count} source{'s' if count != 1 else ''} selected · Excel" + (
                 " + reports" if self.include_reports.isChecked() else " workbook"
@@ -872,6 +1060,7 @@ class EvidenceWindow(QMainWindow):
             if self.worker is not None:
                 self.worker.cancel_event.set()
             self.run_button.setText("Cancelling…")
+            self.run_button.setToolTip("Waiting for the current step to finish before stopping.")
             self.run_button.setEnabled(False)
             self.status.setText("Finishing the current step…")
             return
@@ -954,6 +1143,7 @@ class EvidenceWindow(QMainWindow):
         self.status.setText("Starting your run…")
         self.readiness.setText("You can cancel after the current step completes.")
         self.run_button.setText("Cancel run")
+        self.run_button.setToolTip("Stop after the current step completes.")
         self.run_button.setEnabled(True)
         worker = RunWorker(job, self)
         self.worker = worker
@@ -1099,6 +1289,10 @@ class EvidenceWindow(QMainWindow):
         actions.rejected.connect(dialog.reject)
         layout.addWidget(actions)
         dialog.exec()
+
+    def _show_help(self, topic: str | None = None) -> None:
+        """Open the bundled guides without leaving the app or needing network access."""
+        HelpDialog(self, topic=topic).exec()
 
     def _show_about(self) -> None:
         """Identify the source revision even when Git is absent on the user's machine."""

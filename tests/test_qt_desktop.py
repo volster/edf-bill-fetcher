@@ -947,6 +947,31 @@ def test_about_displays_exact_source_revision_without_interpreting_markup(window
     assert "local changes" in text[0]
 
 
+def test_help_menu_opens_the_requested_topic(window, monkeypatch):
+    opened = []
+
+    def inspect(dialog):
+        opened.append(dialog.topics.currentItem().data(Qt.ItemDataRole.UserRole))
+        return QDialog.DialogCode.Rejected
+
+    monkeypatch.setattr(QDialog, "exec", inspect)
+    window._show_help("troubleshooting")
+    assert opened == ["troubleshooting"]
+    window._show_help()
+    assert opened[-1] == "quick_start"
+
+
+def test_help_dialog_follows_a_link_to_another_bundled_guide(application):
+    from PySide6.QtCore import QUrl
+
+    from edf_bill_fetcher.ui.qt_help import HelpDialog
+
+    dialog = HelpDialog()
+    dialog._follow_link(QUrl("docs/TROUBLESHOOTING.md"))
+    assert dialog.topics.currentItem().data(Qt.ItemDataRole.UserRole) == "troubleshooting"
+    dialog.close()
+
+
 @pytest.mark.parametrize("closed", [False, True])
 def test_readiness_probe_finishing_after_signal_cleanup_exits_cleanly(application, closed):
     from shiboken6 import delete

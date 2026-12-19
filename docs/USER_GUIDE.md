@@ -6,6 +6,9 @@ The usual workflow is **collect → check → correct → regenerate**. The app 
 original observations and review decisions so you can explain how a later pack
 differs from the first one.
 
+Every control has a tooltip, and **Help** in the menu bar (or <kbd>F1</kbd>)
+opens this guide and the others below inside the app itself.
+
 ## Build your first pack
 
 Open **Build evidence pack** and select one or more sources:

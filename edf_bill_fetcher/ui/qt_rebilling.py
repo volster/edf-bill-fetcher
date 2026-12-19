@@ -68,6 +68,9 @@ class RebillingPanel(QWidget):
         self.help_button.setArrowType(Qt.ArrowType.RightArrow)
         self.help_button.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextBesideIcon)
         self.help_button.setAccessibleName("Explain rebilling amounts and dispute proposals")
+        self.help_button.setToolTip(
+            "Expand an explanation of how these amounts relate to each other."
+        )
         self.help_text = label(NOTICE, "hint", wrap=True)
         self.help_text.setVisible(False)
         self.help_button.toggled.connect(self._toggle_help)
@@ -77,31 +80,57 @@ class RebillingPanel(QWidget):
             "Open an analysis to inspect the rebilling history.", "hint", wrap=True
         )
         layout.addWidget(self.summary)
-        layout.addWidget(button("Reconcile claims…", self.reconcile_requested.emit))
+        layout.addWidget(
+            button(
+                "Reconcile claims…",
+                self.reconcile_requested.emit,
+                tooltip="Consolidate overlapping positions and credit allocations into one proposed claim.",
+            )
+        )
         self.tree = QTreeWidget()
         self.tree.setHeaderLabels(("Document / date", "Type", "Dispute position"))
         self.tree.setMinimumHeight(140)
         self.tree.setMaximumHeight(230)
         self.tree.setAccessibleName("Complete rebilling document history")
+        self.tree.setToolTip("Select a document to inspect its components and record a position.")
         layout.addWidget(self.tree)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
         self.details.setMinimumHeight(120)
         self.details.setMaximumHeight(230)
         self.details.setAccessibleName("Rebilling components and comparisons")
+        self.details.setToolTip(
+            "The selected document's observed components, and its comparison with related documents."
+        )
         layout.addWidget(self.details)
-        layout.addWidget(button("Show this original source", self._show))
+        layout.addWidget(
+            button(
+                "Show this original source",
+                self._show,
+                tooltip="Open the original page this document was read from.",
+            )
+        )
         self.status = QComboBox()
         for value in STATUSES:
             self.status.addItem(value.replace("_", " ").title(), value)
         self.status.setAccessibleName("Dispute position status")
+        self.status.setToolTip("Where this document's challenge currently stands.")
         self.challenged, self.reduction, self.first_demand = QLineEdit(), QLineEdit(), QLineEdit()
+        field_tooltips = {
+            "Challenged amount": "The amount of this document you are disputing.",
+            "Proposed reduction": "Your proposed reduction; not conceded automatically and not summed across documents.",
+            "Verified first demand date": (
+                "Only a date EDF actually demanded this extra amount. Leave blank "
+                "rather than infer it from a reading or a repeated statement."
+            ),
+        }
         for field, title in (
             (self.challenged, "Challenged amount"),
             (self.reduction, "Proposed reduction"),
             (self.first_demand, "Verified first demand date"),
         ):
             field.setAccessibleName(title)
+            field.setToolTip(field_tooltips[title])
         self.first_demand.setPlaceholderText("DD/MM/YYYY; blank if not verified")
         form = QFormLayout()
         form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapAllRows)
@@ -128,11 +157,16 @@ class RebillingPanel(QWidget):
             control.setFixedHeight(80)
             control.setAccessibleName(title)
             control.setPlaceholderText(placeholder)
+            control.setToolTip(placeholder)
             form.addRow(title, control)
         self.form_widget = QWidget()
         self.form_widget.setLayout(form)
         layout.addWidget(self.form_widget)
-        self.use_adjustment = button("Use full positive bill adjustment", self._full_adjustment)
+        self.use_adjustment = button(
+            "Use full positive bill adjustment",
+            self._full_adjustment,
+            tooltip="Pre-fill the challenged amount and reduction from this bill's net positive adjustment.",
+        )
         layout.addWidget(self.use_adjustment)
         layout.addWidget(
             label(
@@ -142,8 +176,16 @@ class RebillingPanel(QWidget):
             )
         )
         actions = QHBoxLayout()
-        self.save_button = button("Save position to draft", self.save_position)
-        self.clear_button = button("Clear position", self.clear_position)
+        self.save_button = button(
+            "Save position to draft",
+            self.save_position,
+            tooltip="Save this document's dispute position to the draft claim.",
+        )
+        self.clear_button = button(
+            "Clear position",
+            self.clear_position,
+            tooltip="Remove this document's proposal; its audit history and undo action are kept.",
+        )
         actions.addWidget(self.save_button)
         actions.addWidget(self.clear_button)
         layout.addLayout(actions)
