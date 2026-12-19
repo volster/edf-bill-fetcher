@@ -392,7 +392,15 @@ def write_review_sheets(
     literal_cell(hidden, 2, 1, hashlib.sha256(data).hexdigest())
     literal_cell(hidden, 3, 1, len(data))
     for index in range(0, len(encoded), 30000):
-        literal_cell(hidden, index // 30000 + 4, 1, encoded[index : index + 30000])
+        # Not literal_cell: a base64 chunk can start with "+" (a valid
+        # alphabet character), which literal_cell's formula-injection
+        # guard would apostrophe-prefix, corrupting the round trip on
+        # decode. This hidden payload sheet is never read by a person,
+        # so that guard's protection does not apply here.
+        chunk_cell = hidden.cell(
+            row=index // 30000 + 4, column=1, value=encoded[index : index + 30000]
+        )
+        chunk_cell.data_type = "s"
     wb.active = 0
 
 
