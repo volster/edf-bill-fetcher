@@ -25,7 +25,10 @@ npm run build --prefix frontend
 edf-web --data web-data
 ```
 
-Open `http://127.0.0.1:8000`. A new installation accepts `admin` / `admin`, then
+Open the address printed in the terminal — normally `http://127.0.0.1:8000`, but
+if that port is already taken, `edf-web` tries the next ones up to 8020 and prints
+whichever it actually bound. Pass an explicit `--port` to fail loudly on a
+specific port instead of searching. A new installation accepts `admin` / `admin`, then
 requires account setup before accessing evidence. Passwords have no minimum
 length. Existing installations retain their accounts. `python main.py --web` accepts the same server options.
 Node 24 is needed to build/develop the frontend, not to run an already built
@@ -62,7 +65,11 @@ prevents two dispatchers from managing the same jobs.
 docker compose up --build -d
 ```
 
-Open `http://127.0.0.1:8000` and complete first-login account setup. The image includes the
+Open `http://127.0.0.1:8000` and complete first-login account setup. If something
+else on the host already has port 8000 (Portainer defaults to it, for example),
+Compose automatically publishes on the next free port up to 8020 instead; confirm
+which one with `docker compose port app 8000`. Set `EDF_WEB_PORT` to pin an exact
+port instead of searching. The image includes the
 Python/native dependencies, Tesseract English OCR and compiled browser interface.
 The app runs as an unprivileged user and keeps evidence in `evidence-data`.
 PostgreSQL 17 stores accounts, memberships, run metadata and review drafts in
@@ -70,8 +77,7 @@ PostgreSQL 17 stores accounts, memberships, run metadata and review drafts in
 described in [database administration](WEB_ADMINISTRATION.md#backup-and-restore).
 
 Compose publishes only on localhost by default. Set `EDF_WEB_BIND_ADDRESS=0.0.0.0`
-before starting Compose to permit LAN connections. `EDF_WEB_PORT` changes the
-published port. Optional server-side evidence needs an explicit read-only bind
+before starting Compose to permit LAN connections. Optional server-side evidence needs an explicit read-only bind
 mount and a corresponding `--source-root` in the service command. Linux bind
 mount ownership must permit the service's UID 1000 to write its data directory;
 the named volume avoids host UID mismatch for the default setup.

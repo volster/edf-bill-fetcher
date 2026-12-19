@@ -2,7 +2,12 @@ services:
   app:
     build: .
     ports:
-      - "${EDF_WEB_BIND_ADDRESS:-127.0.0.1}:${EDF_WEB_PORT:-8000}:8000"
+      # EDF_WEB_PORT unset: a host-port *range* (Compose picks the first free
+      # one in it) rather than pinning 8000, which is a common collision
+      # (e.g. Portainer's own default). Set EDF_WEB_PORT to pin an exact
+      # port instead; find which one was actually used with
+      # `docker compose port app 8000`.
+      - "${EDF_WEB_BIND_ADDRESS:-127.0.0.1}:${EDF_WEB_PORT:-8000-8020}:8000"
     volumes:
       - evidence-data:/data
     environment:

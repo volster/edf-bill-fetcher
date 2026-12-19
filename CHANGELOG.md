@@ -8,6 +8,24 @@ semver-friendly.
 
 ## [Unreleased]
 
+### Added
+
+- `edf-web` and the Docker Compose setup now default to the first free port
+  (searching upward from 8000, or 8000-8020 for Compose's published-port
+  range) instead of failing when something else already uses the default —
+  a common collision with tools like Portainer. An explicit `--port` or
+  `EDF_WEB_PORT` still pins an exact port and fails loudly if it's taken.
+
+### Security
+
+- Updated `pdfjs-dist` (5.7.284 → 6.5.438) and `vite` (7.1.0 → 7.3.8),
+  clearing GitHub's flagged arbitrary-JavaScript-execution and
+  development-server advisories.
+- CI now runs a required gitleaks secret scan on every push and PR.
+- Each tagged release publishes a software bill of materials, a SLSA build
+  provenance attestation, and a keyless cosign signature bundle for every
+  release asset. See [verifying a release](docs/CI.md#verifying-a-releases-signature-and-provenance).
+
 ## [0.7.0] - 2026-12-19
 
 ### Added

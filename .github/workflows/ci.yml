@@ -319,9 +319,23 @@ jobs:
           -v "$PWD/tests/fixtures/scanned_bill.pdf:/checks/scanned_bill.pdf:ro"
           edf-web:test /checks/check_web_container.py
 
+  security:
+    name: Secret scanning (gitleaks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5.0.1
+        with:
+          fetch-depth: 0
+      - name: Scan history and working tree for committed secrets
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
   validation:
     name: Required validation
-    needs: [test, web, container, postgres]
+    needs: [test, web, container, postgres, security]
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -334,7 +348,8 @@ jobs:
           WEB_RESULT: ${{ needs.web.result }}
           CONTAINER_RESULT: ${{ needs.container.result }}
           POSTGRES_RESULT: ${{ needs.postgres.result }}
-        run: test "$MATRIX_RESULT" = success && test "$WEB_RESULT" = success && test "$CONTAINER_RESULT" = success && test "$POSTGRES_RESULT" = success
+          SECURITY_RESULT: ${{ needs.security.result }}
+        run: test "$MATRIX_RESULT" = success && test "$WEB_RESULT" = success && test "$CONTAINER_RESULT" = success && test "$POSTGRES_RESULT" = success && test "$SECURITY_RESULT" = success
       - name: Record validated revision
         id: revision
         env:

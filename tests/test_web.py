@@ -634,6 +634,79 @@ def test_server_cli_creates_accounts_and_captures_explicit_roots(tmp_path, monke
     assert server.call_args.args[0].state.store.root == (tmp_path / "empty").resolve()
 
 
+def test_free_port_skips_an_occupied_port():
+    import socket
+
+    from edf_bill_fetcher.web.launch import _free_port
+
+    occupied = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    occupied.bind(("127.0.0.1", 0))
+    busy_port = occupied.getsockname()[1]
+    try:
+        found = _free_port("127.0.0.1", busy_port)
+    finally:
+        occupied.close()
+    assert found != busy_port
+    assert found > busy_port
+
+
+def test_server_cli_defaults_to_a_free_port_when_the_usual_one_is_taken(
+    tmp_path, monkeypatch, capsys
+):
+    import socket
+
+    import uvicorn
+
+    from edf_bill_fetcher.web import launch
+    from edf_bill_fetcher.web.launch import main
+
+    monkeypatch.setenv("EDF_WEB_PASSWORD", PASSWORD)
+    main(["--data", str(tmp_path / "data"), "--init-user", "reviewer"])
+
+    occupied = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    occupied.bind(("127.0.0.1", 0))
+    busy_port = occupied.getsockname()[1]
+    monkeypatch.setattr(launch, "_DEFAULT_PORT", busy_port)
+
+    server = Mock()
+    monkeypatch.setattr(uvicorn, "run", server)
+    try:
+        main(["--data", str(tmp_path / "data")])
+    finally:
+        occupied.close()
+
+    assert server.call_args.kwargs["port"] != busy_port
+    assert server.call_args.kwargs["port"] > busy_port
+    printed = capsys.readouterr().out
+    assert f"Port {busy_port} was already in use" in printed
+
+
+def test_server_cli_respects_an_explicit_port_even_if_it_is_busy(tmp_path, monkeypatch, capsys):
+    import socket
+
+    import uvicorn
+
+    from edf_bill_fetcher.web.launch import main
+
+    monkeypatch.setenv("EDF_WEB_PASSWORD", PASSWORD)
+    main(["--data", str(tmp_path / "data"), "--init-user", "reviewer"])
+
+    occupied = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    occupied.bind(("127.0.0.1", 0))
+    busy_port = occupied.getsockname()[1]
+
+    server = Mock()
+    monkeypatch.setattr(uvicorn, "run", server)
+    try:
+        main(["--data", str(tmp_path / "data"), "--port", str(busy_port)])
+    finally:
+        occupied.close()
+
+    assert server.call_args.kwargs["port"] == busy_port
+    printed = capsys.readouterr().out
+    assert "already in use" not in printed
+
+
 def test_worker_module_launch_executes_durable_queued_request(tmp_path):
     store = Store(tmp_path)
     job = store.create(

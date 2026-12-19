@@ -161,12 +161,45 @@ jobs:
     timeout-minutes: 10
     permissions:
       contents: write
+      id-token: write
+      attestations: write
     steps:
+      - name: Checkout the validated revision
+        uses: actions/checkout@v5.0.1
+        with:
+          ref: ${{ needs.validation.outputs.validated_sha }}
+
       - name: Download all build artifacts
         uses: actions/download-artifact@v7
         with:
           pattern: EDF_Evidence_Collector-*
           path: artifacts
+
+      - name: Generate a software bill of materials
+        uses: anchore/sbom-action@v0
+        with:
+          path: .
+          format: spdx-json
+          output-file: sbom.spdx.json
+          artifact-name: sbom.spdx.json
+
+      - name: Attest build provenance for the release assets
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: |
+            artifacts/**/*.zip
+            sbom.spdx.json
+
+      - name: Install cosign
+        uses: sigstore/cosign-installer@v3
+
+      - name: Sign release assets with cosign (keyless)
+        run: |
+          shopt -s globstar
+          for asset in artifacts/**/*.zip sbom.spdx.json; do
+            cosign sign-blob --yes --bundle "$asset.cosign.bundle" "$asset"
+          done
+        shell: bash
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
@@ -178,3 +211,6 @@ jobs:
           generate_release_notes: true
           files: |
             artifacts/**/*.zip
+            artifacts/**/*.cosign.bundle
+            sbom.spdx.json
+            sbom.spdx.json.cosign.bundle

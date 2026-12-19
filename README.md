@@ -75,8 +75,11 @@ cd edf-bill-fetcher
 docker compose up --build -d
 ```
 
-Open **<http://127.0.0.1:8000>** and sign in with **`admin` / `admin`**.
-The first screen asks you to choose your own account credentials before opening
+Open **<http://127.0.0.1:8000>** and sign in with **`admin` / `admin`**. If
+something else on your machine already uses port 8000, Compose automatically
+publishes on the next free one instead (up to 8020) — check with
+`docker compose port app 8000`, or set `EDF_WEB_PORT` in a `.env` file to pin
+an exact port. The first screen asks you to choose your own account credentials before opening
 any evidence. There is no minimum password length. Complete setup locally before
 enabling network access. Existing installations keep their existing accounts.
 

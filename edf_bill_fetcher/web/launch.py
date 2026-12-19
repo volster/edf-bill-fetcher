@@ -5,7 +5,32 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
+import socket
 from pathlib import Path
+
+_DEFAULT_PORT = 8000
+_DEFAULT_PORT_ATTEMPTS = 21
+
+
+def _free_port(host: str, start_port: int, attempts: int = _DEFAULT_PORT_ATTEMPTS) -> int:
+    """Return the first free TCP port at or after start_port, probed on host.
+
+    A probe bind can't be atomic with the server's own bind, but it's the
+    only way to tell before uvicorn tries. Only the unspecified default
+    port is ever substituted this way; an explicitly chosen port is not.
+    """
+    family = socket.AF_INET6 if ":" in host else socket.AF_INET
+    for port in range(start_port, start_port + attempts):
+        with socket.socket(family, socket.SOCK_STREAM) as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind((host, port))
+            except OSError:
+                continue
+            return port
+    raise OSError(
+        f"No free TCP port found from {start_port} to {start_port + attempts - 1} on {host}"
+    )
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -13,7 +38,12 @@ def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", default=os.environ.get("EDF_WEB_DATA", "web-data"))
     parser.add_argument("--host", default="127.0.0.1")
-    parser.add_argument("--port", type=int, default=8000)
+    parser.add_argument(
+        "--port",
+        type=int,
+        default=None,
+        help=f"Default: the first free port at or after {_DEFAULT_PORT}",
+    )
     parser.add_argument(
         "--database-url", help="PostgreSQL/SQLite URL; defaults to EDF_DATABASE_URL or local SQLite"
     )
@@ -88,15 +118,27 @@ def main(argv: list[str] | None = None) -> None:
         parser.error(str(error))
     from edf_bill_fetcher.helpers.terminal import terminal_link
 
+    if options.port is None:
+        try:
+            port = _free_port(options.host, _DEFAULT_PORT)
+        except OSError as error:
+            parser.error(str(error))
+    else:
+        port = options.port
     display_host = "localhost" if options.host in ("0.0.0.0", "::") else options.host
-    url = f"http://{display_host}:{options.port}"
-    print(f"Serving the browser workspace at {terminal_link(url)}")
+    url = f"http://{display_host}:{port}"
+    if options.port is None and port != _DEFAULT_PORT:
+        print(
+            f"Port {_DEFAULT_PORT} was already in use; serving the browser workspace at {terminal_link(url)} instead"
+        )
+    else:
+        print(f"Serving the browser workspace at {terminal_link(url)}")
     if options.host in ("0.0.0.0", "::"):
         print(f"(bound to {options.host}; also reachable at this machine's LAN address)")
     uvicorn.run(
         application,
         host=options.host,
-        port=options.port,
+        port=port,
         workers=1,
         proxy_headers=False,
     )

@@ -16,10 +16,11 @@ Manual builds remain labelled `manual-unvalidated`. Tagged releases validate
 and build the tagged revision before publication.
 
 CI also requires three browser engines, a real PostgreSQL account/
-permission/upgrade contract job, and amd64/arm64 container checks for the
-browser workspace. Installed container OCR, review publication and original
-preservation run against PostgreSQL. The aggregate validation job requires
-all of these jobs, plus the nine OS/Python legs, to succeed.
+permission/upgrade contract job, amd64/arm64 container checks for the
+browser workspace, and a gitleaks secret scan. Installed container OCR, review
+publication and original preservation run against PostgreSQL. The aggregate
+validation job requires all of these jobs, plus the nine OS/Python legs, to
+succeed.
 
 ## Workflow and artifact map
 
@@ -39,6 +40,33 @@ Branch application artifacts expire after 7 days; diagnostics after 14 days.
 Release workflow artifacts are retained for 90 days. The published release assets
 are distinct from temporary Actions artifacts. GitHub sign-in can be required to
 download an Actions artifact.
+
+## Verifying a release's signature and provenance
+
+Each release's `publish` job generates a software bill of materials
+(`sbom.spdx.json`), a [SLSA build provenance attestation](https://slsa.dev)
+for every zip and the SBOM, and a keyless [cosign](https://www.sigstore.dev/)
+signature bundle (`<file>.cosign.bundle`) for each. Nothing here needs a
+maintainer-held private key: signing uses GitHub Actions' own OIDC identity
+through Sigstore's Fulcio/Rekor, so a verifier only needs to trust GitHub's
+OIDC issuer, not a secret the repository holds.
+
+To verify a downloaded release asset, for example
+`EDF_Evidence_Collector-windows-v0.7.0.zip`:
+
+```console
+gh attestation verify EDF_Evidence_Collector-windows-v0.7.0.zip --owner volster
+
+cosign verify-blob \
+  --bundle EDF_Evidence_Collector-windows-v0.7.0.zip.cosign.bundle \
+  --certificate-identity-regexp "^https://github.com/volster/edf-bill-fetcher/" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com \
+  EDF_Evidence_Collector-windows-v0.7.0.zip
+```
+
+Both should report the artifact as genuinely built by this repository's
+`release.yml` from the tagged, CI-validated revision, not substituted or
+tampered with after the fact.
 
 ## Diagnosing a new failure
 
