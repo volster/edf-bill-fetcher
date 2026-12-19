@@ -707,6 +707,38 @@ def test_server_cli_respects_an_explicit_port_even_if_it_is_busy(tmp_path, monke
     assert "already in use" not in printed
 
 
+def test_free_port_raises_when_the_whole_range_is_occupied():
+    import socket
+
+    from edf_bill_fetcher.web.launch import _free_port
+
+    occupied = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    occupied.bind(("127.0.0.1", 0))
+    busy_port = occupied.getsockname()[1]
+    try:
+        with pytest.raises(OSError, match="No free TCP port found"):
+            _free_port("127.0.0.1", busy_port, attempts=1)
+    finally:
+        occupied.close()
+
+
+def test_server_cli_fails_loudly_when_no_free_port_is_found(tmp_path, monkeypatch, capsys):
+    from edf_bill_fetcher.web import launch
+    from edf_bill_fetcher.web.launch import main
+
+    monkeypatch.setenv("EDF_WEB_PASSWORD", PASSWORD)
+    main(["--data", str(tmp_path / "data"), "--init-user", "reviewer"])
+
+    def exhausted(host, start_port):
+        raise OSError(f"No free TCP port found from {start_port} to {start_port + 20} on {host}")
+
+    monkeypatch.setattr(launch, "_free_port", exhausted)
+    with pytest.raises(SystemExit):
+        main(["--data", str(tmp_path / "data")])
+
+    assert "No free TCP port found" in capsys.readouterr().err
+
+
 def test_worker_module_launch_executes_durable_queued_request(tmp_path):
     store = Store(tmp_path)
     job = store.create(
