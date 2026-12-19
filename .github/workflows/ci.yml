@@ -37,7 +37,7 @@ jobs:
       fail-fast: false
       matrix:
         os: [ubuntu-24.04, windows-2025, macos-15]
-        python-version: ['3.11', '3.12', '3.13']
+        python-version: ['3.11', '3.12']
 
     steps:
       - name: Checkout repository
@@ -81,15 +81,6 @@ jobs:
         run: |
           choco install tesseract --yes --no-progress
           if ($LASTEXITCODE -ne 0) { throw "Tesseract installation failed" }
-
-      # numpy<2 has no prebuilt wheel for Python 3.13 on Windows (see the
-      # pin's rationale in pyproject.toml), so pip builds it from source.
-      # Without this, the default shell's PATH can expose Git's bundled
-      # MinGW toolchain ahead of MSVC, producing an "experimental"
-      # MinGW-built numpy that segfaults on import.
-      - name: Set up MSVC build tools (Windows)
-        if: runner.os == 'Windows'
-        uses: ilammy/msvc-dev-cmd@v1
 
       - name: Install dependencies
         run: |

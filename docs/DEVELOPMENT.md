@@ -33,7 +33,7 @@ python ci_pytest.py
 
 That runner executes the suite once and preserves its exit code, JUnit and coverage
 reports. See [coverage guidance](COVERAGE.md) for measurement details. CI runs on
-Python 3.11, 3.12 and 3.13 across Ubuntu, Windows and macOS; a local pass does not
+Python 3.11 and 3.12 across Ubuntu, Windows and macOS; a local pass does not
 establish results for the other platforms.
 
 Useful pytest options are `-k expression` to select names, `-x` to stop on the first

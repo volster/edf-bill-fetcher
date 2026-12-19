@@ -2,7 +2,7 @@
 
 [Documentation index](README.md) · [Development](DEVELOPMENT.md) · [Builds](BUILDING.md)
 
-The required CI matrix runs Python 3.11, 3.12 and 3.13 on Ubuntu 24.04,
+The required CI matrix runs Python 3.11 and 3.12 on Ubuntu 24.04,
 Windows Server 2025 and macOS 15. Executable builds use Python 3.11 from
 the same `actions/setup-python` distribution. Runner major versions are
 explicit so a `*-latest` image migration does not change the operating

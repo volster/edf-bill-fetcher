@@ -36,7 +36,7 @@ semver-friendly.
   practically available to most users) is no longer mentioned there; it is
   still documented in `docs/CI.md` and `docs/BUILDING.md` for contributors.
 - Minimum supported Python raised to 3.11; the CI matrix and bootstrap
-  launcher now target Python 3.11–3.13 instead of 3.10–3.12.
+  launcher now target Python 3.11–3.12 instead of 3.10–3.12.
 - Failed storage writes invalidate verification and attempt partial-chunk rollback;
   completed upload confirmations can be repeated without changing finalised originals.
 - Docker Compose now runs PostgreSQL 17 with durable metadata and evidence

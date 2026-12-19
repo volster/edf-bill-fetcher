@@ -144,7 +144,7 @@ python main.py
 With venv, activation is optional: run `.\.venv\Scripts\python.exe main.py` on
 Windows or `.venv/bin/python main.py` on macOS/Linux.
 
-**Prefer a manual install?** In your chosen Python 3.11–3.13 environment:
+**Prefer a manual install?** In your chosen Python 3.11–3.12 environment:
 
 ```console
 python -m pip install -c .github/ci-constraints.txt -e ".[msg]"
@@ -160,7 +160,7 @@ setup and checks; it is not required to launch the app.
 #### Adding the browser workspace to a source checkout
 
 The browser workspace needs the `web` extra and a one-time frontend build. Install
-**Node 24** alongside the Python 3.11–3.13 environment above, then from that
+**Node 24** alongside the Python 3.11–3.12 environment above, then from that
 activated environment:
 
 ```console
@@ -365,7 +365,7 @@ local SQLite. Files hold the evidence, and separate worker processes handle
 queued jobs. See [web development and checks](docs/WEB_UI.md#develop-and-verify)
 for setup, generated API contracts, browser tests and the development server.
 
-CI covers Python 3.11–3.13 on Windows, macOS and Linux for the desktop/CLI suite,
+CI covers Python 3.11–3.12 on Windows, macOS and Linux for the desktop/CLI suite,
 browser workflows in Chromium, Firefox and WebKit for the frontend, and Docker
 builds for amd64 and arm64; it retains the 95% overall and 100%
 protected-contract coverage gates. Build/check results belong to the revision
