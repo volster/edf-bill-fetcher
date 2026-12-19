@@ -225,16 +225,21 @@ function App() {
     setAccount(value);
     setExpired(false);
   }
-  async function signOut() {
-    try {
-      await api("/logout", {});
-    } catch {
+  function signOut() {
+    // Fire the request (it captures the still-valid CSRF token synchronously)
+    // before clearing local state, not after: otherwise a background poll
+    // (the session-refresh interval below, or a workspaces refetch) that is
+    // already in flight can resolve after /logout and re-populate account,
+    // leaving the authenticated view mounted behind the sign-in screen.
+    const loggedOut = api("/logout", {}).catch(() => {
       /* Expired sessions can still be cleared locally. */
-    }
+    });
     setCsrf("");
     queryClient.clear();
     setAccount(null);
     setWorkspaceId("");
+    setExpired(false);
+    return loggedOut;
   }
   function chooseWorkspace(value: string) {
     if (value === currentWorkspace?.id) return;
