@@ -1,17 +1,22 @@
 # Documentation
 
-Start with the [project README](../README.md) to download the app or create your
-first evidence pack. The guides below describe the current working branch;
-older downloads may have different controls or fewer review features.
+Start with the [README](../README.md) to get the desktop app, the browser
+workspace (Docker or from source), or both, and create your first evidence
+pack. The [browser guide](WEB_UI.md) covers hosting and web workflows in detail;
+the [desktop user guide](USER_GUIDE.md) describes the Qt controls.
 
 The app's **Help** menu (or F1) renders the "Using the app" guides below
 inside the app itself, so they are available offline too.
 
 ## Using the app
 
+[Web accounts, sharing and database administration](WEB_ADMINISTRATION.md) covers
+first login, workspace roles, account recovery, PostgreSQL upgrades and backups.
+
 | Guide | What it covers |
 | --- | --- |
 | [User guide](USER_GUIDE.md) | Build a pack, inspect evidence, correct records in the app or Excel, and regenerate outputs. |
+| [Browser / Docker workspace](WEB_UI.md) | Source and container hosting, LAN access, resumable folder/ZIP intake and browser review. |
 | [Configuration](CONFIGURATION.md) | Preferences, CLI JSON, filters, duplicate handling, valuation dates and report sections. |
 | [Understanding your outputs](OUTPUTS.md) | Which files to keep, where to find information, what figures mean and how source links work. |
 | [Rebilling and claim review](REBILLING_LEDGER.md) | Bill relationships, dispute positions, consolidated claims, credit allocations and complaint packs. |
@@ -21,8 +26,10 @@ inside the app itself, so they are available offline too.
 
 ## Suggested reading routes
 
-- **First run:** [source setup or downloads](../README.md#get-the-app) →
-  [user guide](USER_GUIDE.md) → [output meanings](OUTPUTS.md).
+- **First browser run:** [Docker or source quick start](../README.md#get-the-app) →
+  [browser workflow](../README.md#your-first-evidence-pack) → [output meanings](OUTPUTS.md).
+- **Desktop:** [source setup](BUILDING.md) or [downloads](../README.md#download-a-desktop-build) →
+  [desktop user guide](USER_GUIDE.md).
 - **Correct an existing pack:** [review workflow](USER_GUIDE.md#correct-records-in-excel) →
   [claim review](REBILLING_LEDGER.md) → [sharing checks](OUTPUTS.md#before-sharing-a-pack).
 - **Maintain the code:** [development setup](BUILDING.md#development-and-checks) →
@@ -39,6 +46,7 @@ inside the app itself, so they are available offline too.
 | [Architecture](ARCHITECTURE.md) | Evidence flow, accepted results, financial contracts, review drafts and publication. |
 | [Coverage](COVERAGE.md) | Reproducing the CI measurement and choosing meaningful tests. |
 | [CI troubleshooting](CI.md) | Matrix and release gates, diagnostic artifacts and past platform failures. |
+| [Web reliability checks](WEB_RELIABILITY.md) | Repeatable synthetic upload, archive, recovery and concurrency checks. |
 
 ## History
 

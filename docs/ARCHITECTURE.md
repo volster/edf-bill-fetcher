@@ -224,3 +224,55 @@ are validated during strict loading. The one supported older shape omits this
 assessment field; it restores as unavailable and serializes back without adding it.
 No other model fields become optional. Legacy counts/rates remain accepted facts,
 and their display explicitly identifies their historical all-record scope.
+
+
+## Browser workspace and shared intake
+
+The browser workspace's `web/api.py` owns authenticated HTTP/CSRF boundaries,
+`web/contracts.py` validates captured requests, and `web/storage.py` stores
+metadata in PostgreSQL (Compose default) or local SQLite through SQLAlchemy/Alembic.
+Relational accounts, sessions, workspaces and memberships are separate from
+JSON run metadata; catalogue entries have indexed workspace ownership. Original
+evidence and artifacts remain files. A process lock and PostgreSQL database lease
+permit one dispatcher; independent Python processes
+handle queued jobs so a browser disconnect cannot terminate extraction. Durable
+SSE cursors resume progress viewing. Cancellation has a grace period before a
+stuck native process is stopped; restart marks unfinished work interrupted.
+
+`frontend/` contains the React/TypeScript interface, generated OpenAPI input
+types and Playwright workflows. It calls shared Python services for calculations,
+review commands, workbook regeneration, comparison and complaint publication.
+It must not reproduce financial rules in JavaScript. Accepted summaries remain
+pinned until preview/publication; a draft edit is not an accepted calculation.
+
+`application/review_commands.py`, `review_journal.py` and `review_execution.py`
+provide whitelisted operations, bounded persistent undo/redo and source-verified
+preview/publication. CLI review uses the same contracts. The complete configuration
+validator and extraction defaults are shared across all three entry points.
+
+`io/adapters/intake.py` classifies content and safely expands bounded archives.
+`application/intake_execution.py` writes reusable inspection plans; `source_intake.py`
+routes recognised originals to the existing collectors. Saved results/workbooks
+require explicit import, and unsupported files remain inventory items. Container
+hash/member provenance is preserved. Inspection records file size/mtime; source
+publication records/verifies hashes. These checks serve different purposes.
+
+Upload metadata is per file, so chunk writes do not rewrite a growing folder
+manifest. Finalisation verifies a complete ordered batch before extraction can
+read it. Configured roots and managed directories constrain server-side reads,
+including imported source references and custom benchmark paths. See the
+[web guide](WEB_UI.md) for current limits, deployment and backup instructions.
+
+`web/accounts.py` owns credential hashing, session revocation, transactional
+membership changes and last-owner/administrator invariants. HTTP authorization
+uses decoded route paths and current database membership, including download,
+original-source and event endpoints. Server folders require per-workspace grants;
+workers recheck captured references, creator access and folder grants. New
+managed files live under workspace directories, while legacy directories retain
+their accepted links and are authorized through catalogue ownership.
+
+Workspace drafts remain shared with optimistic revisions. Audit events record
+actors, access changes and draft revisions without credential material. Migration
+0002 adopts the original catalogue into an imported workspace and invalidates old
+sessions; SQLite-to-PostgreSQL import only copies into an empty destination.
+See [database administration](WEB_ADMINISTRATION.md) for operational procedures.

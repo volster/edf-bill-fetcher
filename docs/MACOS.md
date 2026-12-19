@@ -1,6 +1,6 @@
 # Opening EDF Evidence Collector on a Mac
 
-[Documentation index](README.md) · [Downloads](../README.md#download-a-build)
+[Documentation index](README.md) · [Downloads](../README.md#download-a-desktop-build)
 
 This download is for Apple silicon Macs (M1, M2, M3, M4 and later).
 It uses an ad-hoc code signature and is not notarized by Apple. macOS will

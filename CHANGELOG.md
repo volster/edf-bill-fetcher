@@ -13,6 +13,21 @@ semver-friendly.
 - Explanatory tooltips across the desktop app's controls, and a **Help** menu
   (also <kbd>F1</kbd>) that renders the README and the "Using the app" guides
   inside the app itself, from the same Markdown files published in `docs/`.
+- Added browser upload pause/resume and recovery when a chunk or final confirmation
+  response is lost. Completed file selections reset for reuse; invalid collection
+  sizes and duplicate paths are rejected before creating a source.
+- Added concurrent upload/review checks for both databases, browser recovery tests,
+  and an opt-in multi-user HTTP stress check for large files and ZIP collections.
+- New web installations start with `admin` / `admin` and require account setup
+  before accessing evidence. Passwords no longer have a 12-character minimum;
+  existing accounts retain their credentials and have a terminal recovery command.
+- Added private workspaces, owner/editor/viewer sharing, account administration,
+  session revocation and audited access/review changes. Permissions apply to
+  uploads, original documents, reports, events, drafts and queued jobs.
+- Added PostgreSQL isolation, concurrency and migration checks to required CI,
+  plus browser coverage for first-login setup and live workspace sharing.
+- `edf-web`, `python main.py --web` and the Docker image now print the
+  server's address as a clickable terminal link once it is ready.
 
 ### Changed
 
@@ -21,7 +36,12 @@ semver-friendly.
   practically available to most users) is no longer mentioned there; it is
   still documented in `docs/CI.md` and `docs/BUILDING.md` for contributors.
 - Minimum supported Python raised to 3.11; the CI matrix and bootstrap
-  launcher now target Python 3.11–3.13 instead of 3.10–3.12.
+  launcher now target Python 3.11–3.12 instead of 3.10–3.12.
+- Failed storage writes invalidate verification and attempt partial-chunk rollback;
+  completed upload confirmations can be repeated without changing finalised originals.
+- Docker Compose now runs PostgreSQL 17 with durable metadata and evidence
+  volumes. Existing catalogues migrate with their account IDs, saved drafts and
+  original links; source installations retain a compatible local SQLite option.
 
 ### Removed
 
@@ -45,6 +65,10 @@ that could have silently dropped rows.
 - Retired the unused Tk desktop and its Tcl/Tk preflight, recovery wrapper and tests. Qt is the supported GUI; source setup and frozen builds no longer require Tk.
 
 ### Added
+
+- On `feature/web-ui`: authenticated React browser workspace, source/LAN/Docker hosting, persistent jobs and review drafts, source PDFs, Excel regeneration, claim/complaint review, comparisons and diagnostics using the shared application services.
+- Resumable folder/file uploads with per-file hash verification; mixed evidence inspection, safe bounded ZIP expansion, explicit unsupported-file inventory and reusable intake plans across web, desktop and CLI.
+- Shared complete configuration controls and scriptable review commands with persistent undo/redo.
 
 - Consolidated claim groups and credit allocations shared by the app and Excel, with overlap review, evidence bindings, audited changes and a proposal that remains separate from recorded balances.
 - A focused complaint draft in HTML, Word and PDF, with a reference schedule, verified relevant originals, original page references, evidence manifest and portable ZIP. Unresolved claims and missing sources stay visible as review gaps.

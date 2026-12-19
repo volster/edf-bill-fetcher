@@ -1,12 +1,12 @@
 # Run, develop and build from source
 
-[Documentation index](README.md) · [Download a build](../README.md#download-a-build)
+[Documentation index](README.md) · [Download a build](../README.md#download-a-desktop-build)
 
 Install Git and either Conda or **64-bit Python 3.11**. Application environments
-using Python 3.12 and 3.13 are also tested; dependencies do not yet support Python
-3.14 or newer. On Python 3.13, `numpy` has no prebuilt wheel yet and builds from
-source on first install, which is slower but works. The bootstrap launcher can
-use a newer Python when Conda will provide the supported project interpreter.
+using Python 3.12 are also tested; dependencies do not yet support Python 3.13
+or newer (`numpy<2`, pinned for now, has no prebuilt wheel there, and its
+from-source build has proven unreliable). The bootstrap launcher can use a
+newer Python when Conda will provide the supported project interpreter.
 
 Clone the working branch and open a terminal in the checkout:
 
@@ -14,6 +14,14 @@ Clone the working branch and open a terminal in the checkout:
 git clone --branch how-its-going https://github.com/volster/edf-bill-fetcher.git
 cd edf-bill-fetcher
 ```
+
+## Browser and Docker distribution
+
+This checkout also supports a React browser workspace served by Python, either
+directly or in a Docker container. This also supports LAN hosting; Docker is
+optional. Follow the [web setup and build commands](WEB_UI.md). Building
+frontend assets requires Node 24; runtime processing still needs the native
+prerequisites below. Desktop executable builds retain their existing workflow.
 
 ## Automatic environment setup
 
@@ -32,7 +40,7 @@ The bootstrapper:
 2. If found, looks for a registered environment named **edf-bill-fetcher**. It
    reuses that environment, or creates it with Python 3.11 and pip if absent.
 3. If Conda is absent, reuses or creates **.venv** in the checkout using the
-   launcher's Python. Creating this venv requires Python 3.11–3.13.
+   launcher's Python. Creating this venv requires Python 3.11 or 3.12.
 4. Installs the requested Python extras using `.github/ci-constraints.txt`, checks
    native capabilities including English OCR, then runs the selected action.
 
