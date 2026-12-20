@@ -1,16 +1,24 @@
 #!/usr/bin/env bash
 # Fast local gate, run by git before `git push` once enabled (see
-# docs/CI.md#pre-push-hook-fast-local-gate). Mirrors the first four
-# steps of the "Lint" job in .github/workflows/ci.yml -- ruff check,
-# ruff format --check, mypy, import-linter -- so a push that CI will
-# reject on those grounds is caught here first, in seconds, instead of
-# after a round trip through CI.
+# docs/CI.md#pre-push-hook-fast-local-gate). Mirrors the Lint job's
+# ruff check, ruff format --check, mypy and import-linter steps, plus
+# the security job's bandit and pip-audit steps, so a push that CI will
+# reject on any of those grounds is caught here first, in seconds,
+# instead of after a round trip through CI. bandit and pip-audit run in
+# a couple of seconds each -- there is no good reason to leave fast
+# checks out of this gate just because they live in a different CI job.
 #
 # Deliberately does NOT run the test suite: the full suite takes
 # minutes, which would make every push slow enough that people start
 # reaching for --no-verify out of habit. Run tests yourself before a
 # substantive change; this hook only guards the cheap, mechanical
 # checks that have no excuse to ever reach CI red.
+#
+# This checks the dependencies already installed in your own venv, not
+# a fresh install from .github/ci-constraints.txt -- it can still miss
+# a CI-only difference (a tool pinned or upgraded only in CI's install
+# step, never in yours). Re-run `pip install -c .github/ci-constraints.txt
+# -e ".[dev,msg,web]"` yourself after changing a CI-pinned tool version.
 #
 # Skip once, deliberately, with: git push --no-verify
 
@@ -35,7 +43,7 @@ else
     LINT_IMPORTS="lint-imports"
 fi
 
-echo "pre-push: ruff check, ruff format --check, mypy, import-linter (via $PYTHON)"
+echo "pre-push: ruff check, ruff format --check, mypy, import-linter, bandit, pip-audit (via $PYTHON)"
 
 fail=0
 
@@ -43,6 +51,8 @@ fail=0
 "$PYTHON" -m ruff format --check . || fail=1
 "$PYTHON" -m mypy . || fail=1
 "$LINT_IMPORTS" || fail=1
+"$PYTHON" -m bandit -c pyproject.toml -r edf_bill_fetcher || fail=1
+"$PYTHON" -m pip_audit --ignore-vuln PYSEC-2026-1845 || fail=1
 
 if [ "$fail" -ne 0 ]; then
     echo

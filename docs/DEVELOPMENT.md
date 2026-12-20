@@ -21,6 +21,8 @@ python -m ruff check .
 python -m ruff format --check .
 python -m mypy .
 lint-imports
+python -m bandit -c pyproject.toml -r edf_bill_fetcher
+python -m pip_audit --ignore-vuln PYSEC-2026-1845
 python -m pytest tests/test_excel_review.py
 ```
 
@@ -50,20 +52,31 @@ python -m pytest -k "reconciliation" -x
 
 ### Pre-push hook
 
-`.githooks/pre-push` runs the first four daily checks above (`ruff check`,
-`ruff format --check`, `mypy`, `lint-imports`) against the whole repo before
-`git push` is allowed to leave your machine, so a push CI would reject on
-those grounds is caught locally in seconds instead of after a CI round trip.
-It does not run the test suite, bandit or pip-audit — slower checks that
-belong in CI's [security scanning job](CI.md#triage-by-failing-step), not on
-every push — so still run tests yourself for a substantive change. Enable it
-once per clone/worktree:
+`.githooks/pre-push` runs the daily checks above (`ruff check`,
+`ruff format --check`, `mypy`, `lint-imports`) plus bandit and pip-audit
+against the whole repo before `git push` is allowed to leave your machine,
+so a push CI would reject on those grounds is caught locally in seconds
+instead of after a CI round trip. It does not run the test suite — the only
+one of these slow enough to justify leaving out of every push — so still run
+tests yourself for a substantive change. Enable it once per clone/worktree:
 
 ```console
 git config core.hooksPath .githooks
 ```
 
 Skip it deliberately for one push with `git push --no-verify`.
+
+The hook checks your own venv's already-installed dependencies, not a fresh
+install from `.github/ci-constraints.txt` — it can still miss a tool that is
+pinned or upgraded only in CI's install step and not in yours (this is
+exactly how setuptools's CVE reached CI once: locally upgraded by hand,
+never reinstalled through the pinned command CI actually runs). After
+changing a version in `.github/ci-constraints.txt` or a CI-pinned tool,
+reinstall locally the same way CI does before trusting a local check again:
+
+```console
+python -m pip install -c .github/ci-constraints.txt -e ".[dev,msg,web]"
+```
 
 ### GUI and native checks
 
@@ -222,7 +235,8 @@ question, not something to silence by adding to `ignore_imports`.
 
 CI's security job runs `bandit` (common misuse patterns: shell injection,
 unsafe deserialization, hardcoded credentials) and `pip-audit` (known CVEs in
-installed dependencies) alongside gitleaks. Run either locally with
+installed dependencies) alongside gitleaks; the [pre-push hook](#pre-push-hook)
+runs both too. Run either locally with
 `python -m bandit -c pyproject.toml -r edf_bill_fetcher` or
 `python -m pip_audit`. `[tool.bandit]` in `pyproject.toml` documents, per
 rule ID, why each project-wide skip is a reviewed false positive rather than
