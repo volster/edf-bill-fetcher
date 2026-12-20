@@ -22,9 +22,12 @@ output/
 *.pdf
 *.docx
 # Carrier exception — tests/fixtures/sample_bill.pdf is the
-# synthetic EDF bill the integration test parses end-to-end.
+# synthetic EDF bill the integration test parses end-to-end, and
+# tests/fixtures/dispute_series/ is the multi-year synthetic dispute
+# scenario the dispute-series pipeline test walks.
 # All other PDFs (output reports, generated bundles) stay ignored.
 !tests/fixtures/*.pdf
+!tests/fixtures/dispute_series/*.pdf
 
 # IDE
 .vscode/
