@@ -55,7 +55,7 @@ def _ensure_series() -> list[Path]:
     expected = [SeriesDir / spec.filename for spec in module["SERIES"]]
     if all(path.exists() for path in expected):
         return expected
-    generated = module["build_all"](SeriesDir)
+    generated: list[Path] = module["build_all"](SeriesDir)
     print(f"---- dispute series regenerated: {SeriesDir}")
     return generated
 
