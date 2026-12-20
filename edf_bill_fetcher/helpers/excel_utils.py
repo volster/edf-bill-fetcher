@@ -158,6 +158,7 @@ def _sheet_title_by_xml_path(zin: zipfile.ZipFile) -> dict[str, str]:
     empty dict when either part is missing or unparseable.
     """
     try:
+        # nosec B314 (both lines): this process's own just-written xlsx, never an uploaded file.
         workbook = ET.fromstring(zin.read("xl/workbook.xml"))  # nosec B314
         rels = ET.fromstring(zin.read("xl/_rels/workbook.xml.rels"))  # nosec B314
     except (KeyError, ET.ParseError):

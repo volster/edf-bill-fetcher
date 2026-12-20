@@ -274,7 +274,7 @@ doesn't have to run the full multi-thousand-test suite per mutant. Run it
 with:
 
 ```console
-.venv\Scripts\mutmut.exe run --max-children 1
+.venv\Scripts\mutmut.exe run --max-children 8
 mutmut results
 mutmut show <id>
 ```
@@ -285,10 +285,15 @@ Windows' multiprocessing "spawn" start method cannot reconstruct
 every worker with `AttributeError: Can't get attribute
 '_init_mutant_generation_worker' on <module '__main__' (built-in)>` — a
 platform bug in how `-m` interacts with `spawn`, not a mutmut or project
-problem. A full campaign takes a while even scoped this way (mutant
-generation and the coverage-instrumented baseline test pass alone can run
-several minutes); treat it as a periodic manual audit of the critical-file
-test suite's real sensitivity, not a per-push or per-PR CI gate.
+problem. That fix is independent of `--max-children`: pick a worker count
+to match your machine's cores (8 above assumes a common 8-core/16-thread
+desktop; raise or lower it to match yours) rather than leaving it at 1,
+which only serializes the run onto a single core for no safety reason. A
+full campaign takes a while even scoped this way (mutant generation and
+the coverage-instrumented baseline test pass alone can run several
+minutes, and are not sped up by `--max-children`); treat it as a periodic
+manual audit of the critical-file test suite's real sensitivity, not a
+per-push or per-PR CI gate.
 
 ## Browser and database changes
 
