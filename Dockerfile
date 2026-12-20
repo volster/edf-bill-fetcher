@@ -22,12 +22,13 @@ RUN --mount=type=secret,id=build_ca,mode=0444 \
 FROM python:3.11-slim-bookworm
 RUN --mount=type=secret,id=build_ca,mode=0444 \
     if [ -f /run/secrets/build_ca ]; then export SSL_CERT_FILE=/run/secrets/build_ca; fi; \
-    sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources && apt-get -o Acquire::https::CaInfo="${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}" update && apt-get -o Acquire::https::CaInfo="${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}" install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng libgl1 libegl1 libopengl0 libxkbcommon0 libdbus-1-3 libfontconfig1 fonts-dejavu-core && rm -rf /var/lib/apt/lists/*
+    sed -i 's|http://deb.debian.org|https://deb.debian.org|g' /etc/apt/sources.list.d/debian.sources && mkdir -p /etc/postgresql-common && printf 'create_main_cluster = false\n' > /etc/postgresql-common/createcluster.conf && apt-get -o Acquire::https::CaInfo="${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}" update && apt-get -o Acquire::https::CaInfo="${SSL_CERT_FILE:-/etc/ssl/certs/ca-certificates.crt}" install -y --no-install-recommends tesseract-ocr tesseract-ocr-eng libgl1 libegl1 libopengl0 libxkbcommon0 libdbus-1-3 libfontconfig1 fonts-dejavu-core postgresql && rm -rf /var/lib/apt/lists/*
 COPY --from=wheels /wheels /wheels
-RUN pip install --no-cache-dir --no-index --find-links=/wheels 'edf-bill-fetcher[web,msg]' && rm -rf /wheels && useradd --create-home --uid 1000 edf && mkdir /data && chown edf:edf /data
+COPY docker-entrypoint.sh /usr/local/bin/docker-entrypoint.sh
+RUN pip install --no-cache-dir --no-index --find-links=/wheels 'edf-bill-fetcher[web,msg]' && rm -rf /wheels && chmod +x /usr/local/bin/docker-entrypoint.sh && useradd --create-home --uid 1000 edf && mkdir /data && chown edf:edf /data
 USER edf
 WORKDIR /data
 ENV PYTHONUNBUFFERED=1
 EXPOSE 8000
-ENTRYPOINT ["edf-web", "--data", "/data"]
+ENTRYPOINT ["docker-entrypoint.sh"]
 CMD ["--host", "0.0.0.0", "--port", "8000"]

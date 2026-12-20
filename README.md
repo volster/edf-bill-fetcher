@@ -105,6 +105,20 @@ Replacing containers preserves these volumes. Back up both before updates;
 `docker compose down --volumes` removes both. See the
 [database and backup guide](docs/WEB_ADMINISTRATION.md#backup-and-restore).
 
+**Prebuilt image, no clone required:** from each tagged release onward, a
+multi-arch image is also published to GHCR. It bundles its own PostgreSQL
+internally when no external database is configured, so a single `docker run`
+is a fully self-contained install — no Compose, no separate database
+container:
+
+```console
+docker run -d -p 8000:8000 -v edf-data:/data ghcr.io/volster/edf-bill-fetcher:latest
+```
+
+Compose (above) still runs PostgreSQL as its own container instead — point
+it at an existing PostgreSQL server, back it up independently, or share it
+across multiple app instances.
+
 ### Run from source
 
 Install Git and either Conda or **64-bit Python 3.11**, then clone the working branch:

@@ -165,7 +165,23 @@ against the same data directory during migration.
 For local SQLite, stop the app and copy the **whole data directory**, including
 the catalogue, any SQLite sidecar files, uploads, runs and workspaces.
 
-For PostgreSQL, back up **both the database and evidence files** while the app is
+For the standalone image (`docker run`, bundled PostgreSQL, no Compose), the
+embedded database and the evidence files both live under the single `/data`
+volume, so the same whole-directory idea applies — stop the container, then
+back up the volume with a throwaway container:
+
+```console
+docker run --rm -v edf-data:/data -v "$PWD/backups":/backup alpine tar czf /backup/edf-data.tar.gz -C / data
+```
+
+To restore, stop the container, extract into an empty volume, then start it
+again:
+
+```console
+docker run --rm -v edf-data:/data -v "$PWD/backups":/backup alpine sh -c "rm -rf /data/* && tar xzf /backup/edf-data.tar.gz -C /"
+```
+
+For Compose's separate PostgreSQL service, back up **both the database and evidence files** while the app is
 stopped. A database dump alone cannot restore uploaded originals; an evidence
 folder alone cannot restore accounts, grants or saved drafts. Allow running jobs
 to finish before taking a backup.

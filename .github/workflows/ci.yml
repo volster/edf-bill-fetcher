@@ -323,6 +323,26 @@ jobs:
           -v "$PWD/tests/fixtures/scanned_bill.pdf:/checks/scanned_bill.pdf:ro"
           edf-web:test /checks/check_web_container.py
 
+      - name: Exercise the bundled PostgreSQL when no external database is configured
+        run: |
+          set -euo pipefail
+          docker run --rm -d --name edf-standalone -p 18000:8000 edf-web:test
+          trap 'docker logs edf-standalone || true; docker rm -f edf-standalone >/dev/null 2>&1 || true' EXIT
+          for i in $(seq 1 150); do
+            code="$(curl -s -o /tmp/session.json -w '%{http_code}' http://127.0.0.1:18000/api/session || true)"
+            if [ "$code" != "000" ] && [ -n "$code" ]; then
+              # 401 (no session cookie) is expected and fine here -- it still
+              # proves the server came up and answered through the DB-backed
+              # session middleware, which is what this is checking.
+              python3 -c "import json; json.load(open('/tmp/session.json'))"
+              echo "Standalone container (bundled PostgreSQL, no EDF_DATABASE_URL) answered with HTTP $code"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Standalone container never became ready" >&2
+          exit 1
+
   security:
     name: Security scanning (gitleaks, pip-audit, bandit)
     runs-on: ubuntu-24.04
