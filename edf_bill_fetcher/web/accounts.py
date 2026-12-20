@@ -321,7 +321,9 @@ class Accounts:
                 ):
                     raise Forbidden("The current password is incorrect")
             name = username(name)
-            if not reset and user["setup_required"] and name == "admin" and password == "admin":
+            # Detects the known first-run default to force a change; not a stored credential.
+            is_unchanged_default = name == "admin" and password == "admin"  # nosec B105
+            if not reset and user["setup_required"] and is_unchanged_default:
                 raise ValueError("Choose your own account credentials to finish setup")
             if connection.execute(
                 select(s.users.c.id).where(s.users.c.username == name, s.users.c.id != user_id)

@@ -125,7 +125,11 @@ def main(argv: list[str] | None = None) -> None:
             parser.error(str(error))
     else:
         port = options.port
-    display_host = "localhost" if options.host in ("0.0.0.0", "::") else options.host
+    # Both "0.0.0.0"/"::" comparisons below only format a message about
+    # whatever host the user explicitly passed via --host (default is
+    # 127.0.0.1, not all-interfaces); this is display logic, not the
+    # bind call itself (see uvicorn.run(host=...) below).
+    display_host = "localhost" if options.host in ("0.0.0.0", "::") else options.host  # nosec B104
     url = f"http://{display_host}:{port}"
     if options.port is None and port != _DEFAULT_PORT:
         print(
@@ -133,7 +137,7 @@ def main(argv: list[str] | None = None) -> None:
         )
     else:
         print(f"Serving the browser workspace at {terminal_link(url)}")
-    if options.host in ("0.0.0.0", "::"):
+    if options.host in ("0.0.0.0", "::"):  # nosec B104
         print(f"(bound to {options.host}; also reachable at this machine's LAN address)")
     uvicorn.run(
         application,

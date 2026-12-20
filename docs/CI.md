@@ -8,19 +8,21 @@ the same `actions/setup-python` distribution. Runner major versions are
 explicit so a `*-latest` image migration does not change the operating
 system underneath a source change.
 
-All nine test jobs retain lint, format, type and full-suite coverage checks.
-Coverage requires 95% overall and 100% in the protected financial, evidence and
-review modules; see the [coverage policy](COVERAGE.md). Automatic executable builds require
+All nine test jobs retain lint, format, type, import-direction and
+full-suite coverage checks. Coverage requires 95% overall and 100% in the
+protected financial, evidence and review modules; see the
+[coverage policy](COVERAGE.md). Automatic executable builds require
 successful CI for the source revision recorded in `build-provenance.json`.
 Manual builds remain labelled `manual-unvalidated`. Tagged releases validate
 and build the tagged revision before publication.
 
 CI also requires three browser engines, a real PostgreSQL account/
 permission/upgrade contract job, amd64/arm64 container checks for the
-browser workspace, and a gitleaks secret scan. Installed container OCR, review
-publication and original preservation run against PostgreSQL. The aggregate
-validation job requires all of these jobs, plus the nine OS/Python legs, to
-succeed.
+browser workspace, and a security job (gitleaks secret scanning, pip-audit
+dependency CVE scanning, bandit source scanning). Installed container OCR,
+review publication and original preservation run against PostgreSQL. The
+aggregate validation job requires all of these jobs, plus the nine OS/Python
+legs, to succeed.
 
 ## Workflow and artifact map
 
@@ -114,8 +116,11 @@ signing does not provide Gatekeeper trust or Apple notarization.
 | Setup Python / native packages | The setup action/package-manager log. Python diagnostics may not exist yet. |
 | Pip installation | Dependency resolver/build error and `dependencies.txt` if written; compare supported Python/architecture and constrained tool versions. |
 | Runtime preflight | `runtime.json` and `python.json`; distinguish an importable package from a working native library or real workspace. |
+| Import-linter | The broken contract's name and the offending import chain in the step log. See [architecture boundaries](DEVELOPMENT.md#architecture-boundaries-import-linter) before adding an exception. |
 | Pytest | First failing test, JUnit traceback and original attempt exit code. Reproduce that case before rerunning the full suite. |
 | Coverage gate | The failing leg's full-suite report and command, not a different local subset. See [coverage scope](COVERAGE.md#measurement-scope). |
+| pip-audit | The flagged package and its fix version in the step log; bump it (see [filelock's bump](DEVELOPMENT.md#security-and-dependency-scanning-bandit-pip-audit) for an example) or add a documented `--ignore-vuln` for a deliberately deferred upgrade, never an undocumented one. |
+| Bandit | The rule ID and line in the step log. Fix real findings; for a genuine false positive add an inline `# nosec <rule>` with a one-line reason, or a reviewed project-wide skip in `[tool.bandit]` — never an unexplained one. |
 | PyInstaller | Warning/import reports, exact dependency inventory and build log. A successful source preflight does not establish the frozen imports. |
 | Frozen OCR/review smoke | The executable's diagnostics and smoke failure. Check native OCR/data inclusion and generated artifacts rather than bypassing the check. |
 | Mac extracted app | Signature/archive verification and Cocoa-window diagnostics. See [Mac integrity checks](MACOS.md#inspect-an-opening-problem). |

@@ -13,6 +13,15 @@ from email.message import EmailMessage
 from pathlib import Path
 
 import pytest
+from hypothesis import settings
+
+# CI runners and this project's local dev machines are slower and more
+# variably loaded than Hypothesis's default deadline assumes; a per-example
+# wall-clock deadline measures runner noise, not a real regression, and
+# would make property tests flaky for reasons that have nothing to do with
+# the code under test.
+settings.register_profile("no_deadline", deadline=None)
+settings.load_profile("no_deadline")
 
 
 @pytest.fixture(autouse=True)

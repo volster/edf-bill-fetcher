@@ -20,12 +20,16 @@ use `.venv/bin/python` on macOS/Linux or `.\.venv\Scripts\python.exe` on Windows
 python -m ruff check .
 python -m ruff format --check .
 python -m mypy .
+lint-imports
 python -m pytest tests/test_excel_review.py
 ```
 
 Choose tests for the behavior you change. Use `python -m ruff format <paths>` to
-format edited Python files. For the full suite with the same coverage/reporting
-command as CI:
+format edited Python files. Add `-n auto` to a pytest invocation to run across
+all CPU cores with `pytest-xdist`; the suite has no shared ports, fixed file
+paths or other cross-test state, so this is safe and considerably faster for a
+large subset or the full suite. For the full suite with the same
+coverage/reporting command as CI:
 
 ```console
 python ci_pytest.py
@@ -43,6 +47,23 @@ failure, `--lf` to rerun previous failures and `-q` for shorter output. For exam
 python -m pytest tests/test_claim_reconciliation.py -q
 python -m pytest -k "reconciliation" -x
 ```
+
+### Pre-push hook
+
+`.githooks/pre-push` runs the first four daily checks above (`ruff check`,
+`ruff format --check`, `mypy`, `lint-imports`) against the whole repo before
+`git push` is allowed to leave your machine, so a push CI would reject on
+those grounds is caught locally in seconds instead of after a CI round trip.
+It does not run the test suite, bandit or pip-audit — slower checks that
+belong in CI's [security scanning job](CI.md#triage-by-failing-step), not on
+every push — so still run tests yourself for a substantive change. Enable it
+once per clone/worktree:
+
+```console
+git config core.hooksPath .githooks
+```
+
+Skip it deliberately for one push with `git push --no-verify`.
 
 ### GUI and native checks
 
@@ -181,6 +202,79 @@ Coverage is a useful gap detector, not proof of correctness. Do not lower the
 95% overall gate, weaken the critical integrity checks or add exclusions to make
 a failing change pass. See the
 [coverage policy](COVERAGE.md#coverage-exclusions).
+
+### Architecture boundaries (import-linter)
+
+`[tool.importlinter]` in `pyproject.toml` enforces two import-direction
+contracts with `lint-imports`: `domain/` never imports anything else in the
+package (it is a pure leaf of value types like `domain/money.py`), and
+`domain/`, `processors/` and `application/` never import `ui/` or `web/` (the
+business logic never depends on a presentation layer). The wider import graph
+is not a strict set of layers — the CLI's composition root (`io/cli.py`)
+reaches into `ui/`/`web/` with lazy, in-function imports to launch the GUI or
+browser app on demand, and a few narrower spots are pre-existing debt — so the
+contracts are deliberately scoped to the two boundaries that hold today and
+matter most, rather than a sweeping layers contract requiring an unrelated
+refactor to pass. A genuine new violation of either contract is a real design
+question, not something to silence by adding to `ignore_imports`.
+
+### Security and dependency scanning (bandit, pip-audit)
+
+CI's security job runs `bandit` (common misuse patterns: shell injection,
+unsafe deserialization, hardcoded credentials) and `pip-audit` (known CVEs in
+installed dependencies) alongside gitleaks. Run either locally with
+`python -m bandit -c pyproject.toml -r edf_bill_fetcher` or
+`python -m pip_audit`. `[tool.bandit]` in `pyproject.toml` documents, per
+rule ID, why each project-wide skip is a reviewed false positive rather than
+a silenced real finding (for example: every `subprocess` call in this
+codebase uses a fixed argv list with no shell); a one-off false positive gets
+an inline `# nosec <rule>` with a reason instead. `pip-audit` is run with
+`--ignore-vuln PYSEC-2026-1845` for pytest's known CVE: the fix is pytest
+9.0.3, a major jump (this project pins `<8`) that needs its own dedicated
+upgrade and suite-wide verification, not a reactive bump here. Remove that
+ignore once pytest is upgraded, not before.
+
+### Property-based tests (Hypothesis)
+
+A handful of pure, input-shaped functions — `domain/money.py`'s `parse_money`
+is the first, in `tests/test_money_properties.py` — have Hypothesis tests
+alongside their example-based ones. Reach for Hypothesis when a function's
+contract is better stated as an invariant across its whole input space (never
+raises, round-trips, is always quantized to a fixed precision) than as a list
+of specific values; it is well suited to the regex- and text-parsing code
+that reads OCR'd or hand-typed bill text, where handwritten examples rarely
+anticipate the input that actually breaks something. `tests/conftest.py`
+disables Hypothesis's per-example deadline for the whole suite, since a
+loaded CI runner or dev machine measures its own noise under a wall-clock
+deadline, not a regression in the code under test.
+
+### Mutation testing (mutmut)
+
+100% coverage on the critical integrity contracts (see the
+[coverage policy](COVERAGE.md)) proves every line *ran* during the suite, not
+that a test would actually fail if the logic were wrong. `[tool.mutmut]` in
+`pyproject.toml` scopes a mutation-testing campaign to exactly that file
+list, with `pytest_add_cli_args_test_selection` limited to the tests that
+import one of them (found by grepping imports, not guessed), so a campaign
+doesn't have to run the full multi-thousand-test suite per mutant. Run it
+with:
+
+```console
+.venv\Scripts\mutmut.exe run --max-children 1
+mutmut results
+mutmut show <id>
+```
+
+Invoke the `mutmut.exe` console script directly, not `python -m mutmut`:
+Windows' multiprocessing "spawn" start method cannot reconstruct
+`sys.modules['__main__']` when Python was started with `-m`, and crashes
+every worker with `AttributeError: Can't get attribute
+'_init_mutant_generation_worker' on <module '__main__' (built-in)>` — a
+platform bug in how `-m` interacts with `spawn`, not a mutmut or project
+problem. A full campaign takes a while even scoped this way (mutant
+generation and the coverage-instrumented baseline test pass alone can run
+several minutes); treat it as a periodic manual audit of the critical-file
+test suite's real sensitivity, not a per-push or per-PR CI gate.
 
 ## Browser and database changes
 

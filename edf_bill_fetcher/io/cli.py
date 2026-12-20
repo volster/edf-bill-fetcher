@@ -6,7 +6,7 @@ import argparse
 import importlib.util
 import json
 import os
-import pickle
+import pickle  # nosec B403 -- loaded only via _RestrictedUnpickler below, never pickle.load directly
 import sys
 import traceback
 from datetime import datetime, timezone

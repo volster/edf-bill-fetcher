@@ -69,7 +69,7 @@ web = [
     "uvicorn>=0.30,<1",
     "sqlalchemy>=2,<3",
     "alembic>=1.13,<2",
-    "filelock>=3.15,<4",
+    "filelock>=4.3,<5",
     "psycopg[binary]>=3.2,<4",
 ]
 build = [
@@ -79,10 +79,16 @@ dev = [
     "httpx>=0.27,<1",
     "pytest>=7.4,<8",
     "pytest-cov>=4.1,<5",
+    "pytest-xdist>=3.5,<4",
     "coverage>=7.0",
     "ruff>=0.4,<1",
     "mypy>=1.9",
     "types-beautifulsoup4>=4.12,<5",
+    "hypothesis>=6.100,<7",
+    "mutmut>=3.1,<4",
+    "pip-audit>=2.7,<3",
+    "bandit>=1.7,<2",
+    "import-linter>=2.0,<3",
 ]
 msg = [
     # Outlook .msg parsing via edf_bill_fetcher.io.adapters.msg — optional
@@ -184,7 +190,7 @@ ignore_missing_imports = true
 # ``tests/__init__.py`` and errors out with ``Duplicate module
 # named 'tests'`` — pinning this in CI keeps the type-check gate
 # robust regardless of when someone last ran the exe builder.
-exclude = ["build/", "dist/", "scratch/"]
+exclude = ["build/", "dist/", "scratch/", "mutants/"]
 
 [[tool.mypy.overrides]]
 module = [
@@ -220,4 +226,140 @@ exclude_lines = [
     "raise AssertionError",
     "raise NotImplementedError",
     "if __name__ == .__main__.:",
+]
+
+[tool.bandit]
+exclude_dirs = ["tests", "build", "dist"]
+skips = [
+    # Internal invariant checks in UI/review code, not input validation;
+    # removed under -O like any assert, which is accepted here.
+    "B101",
+    # Documented best-effort fallback chains across many optional-field
+    # probes (edf_bill_fetcher/helpers/pst_resources.py's pypff accessors,
+    # edf_bill_fetcher/collectors/engine.py's regex fallbacks): a missing
+    # or unsupported accessor on one candidate falls through to the next,
+    # by design, not a swallowed application error.
+    "B110",
+    "B112",
+    # Every subprocess call in this codebase (build_info.py git probes,
+    # capabilities.py/io/adapters/ocr.py tesseract probes, web/api.py's
+    # worker launch) uses a fixed argv list with no shell and no
+    # untrusted input -- reviewed at each call site. B607 covers the
+    # same tesseract/git-by-name calls, which rely on the documented
+    # PATH requirement (see docs/BUILDING.md).
+    "B404",
+    "B603",
+    "B607",
+    # xml.sax.saxutils.escape is an output-escaping helper, not a parser;
+    # B406 fires on the import alone and cannot distinguish the two.
+    "B406",
+]
+
+[tool.importlinter]
+root_package = "edf_bill_fetcher"
+# The import graph here is not a strict acyclic set of layers -- a few
+# modules reach upward via deliberate lazy (in-function) imports: the
+# CLI's composition root (io/cli.py) imports ui/web on demand to avoid
+# loading PySide6/uvicorn unless that subcommand runs, and a couple of
+# narrower spots (helpers/*.py into processors/io, models/report_view.py
+# into application) are pre-existing debt outside this change's scope.
+# Rather than a layers contract that can't be made true without a larger
+# refactor, these two "forbidden" contracts lock in the two boundaries
+# that already hold and matter most: the domain layer is a pure leaf,
+# and the business-logic core never depends on a presentation layer.
+[[tool.importlinter.contracts]]
+name = "Domain is a pure leaf with no outward dependencies"
+type = "forbidden"
+source_modules = ["edf_bill_fetcher.domain"]
+forbidden_modules = [
+    "edf_bill_fetcher.processors",
+    "edf_bill_fetcher.application",
+    "edf_bill_fetcher.io",
+    "edf_bill_fetcher.helpers",
+    "edf_bill_fetcher.models",
+    "edf_bill_fetcher.collectors",
+    "edf_bill_fetcher.writers",
+    "edf_bill_fetcher.ui",
+    "edf_bill_fetcher.web",
+]
+
+[[tool.importlinter.contracts]]
+name = "Business logic never depends on a presentation layer"
+type = "forbidden"
+source_modules = [
+    "edf_bill_fetcher.domain",
+    "edf_bill_fetcher.processors",
+    "edf_bill_fetcher.application",
+]
+forbidden_modules = ["edf_bill_fetcher.ui", "edf_bill_fetcher.web"]
+
+[tool.mutmut]
+# Scoped to the same files the CI "Require full coverage for critical
+# integrity contracts" step (.github/workflows/ci.yml) already treats
+# as critical: 100% line+branch coverage there proves every line
+# *runs* under test, not that a test would actually notice it being
+# wrong. Mutation testing checks the latter. See docs/DEVELOPMENT.md
+# for how and why to run this; it is not a CI gate (too slow to run on
+# every push/PR).
+source_paths = ["edf_bill_fetcher"]
+only_mutate = [
+    "edf_bill_fetcher/domain/money.py",
+    "edf_bill_fetcher/processors/financial.py",
+    "edf_bill_fetcher/processors/compensation.py",
+    "edf_bill_fetcher/processors/preparation.py",
+    "edf_bill_fetcher/processors/ledger_context.py",
+    "edf_bill_fetcher/processors/posting_identity.py",
+    "edf_bill_fetcher/processors/rebilling_ledger.py",
+    "edf_bill_fetcher/processors/claim_reconciliation.py",
+    "edf_bill_fetcher/application/record_review.py",
+    "edf_bill_fetcher/application/review_session.py",
+    "edf_bill_fetcher/io/persistence/*.py",
+    "edf_bill_fetcher/io/reporters/source_links.py",
+    "edf_bill_fetcher/io/writers/rebilling_ledger.py",
+]
+# The test files that actually import these modules (direct grep over
+# tests/, not the full suite) -- keeps a mutation run to minutes rather
+# than the hours a 3000+ test full-suite rerun per mutant would take.
+pytest_add_cli_args_test_selection = [
+    "tests/test_domain_boundaries.py",
+    "tests/test_accepted_result_integrity.py",
+    "tests/test_claim_input_boundaries.py",
+    "tests/test_claim_outputs.py",
+    "tests/test_claim_reconciliation.py",
+    "tests/test_claim_ui.py",
+    "tests/test_cli_integrity_boundaries.py",
+    "tests/test_compensation_report_section.py",
+    "tests/test_compensation_sheet.py",
+    "tests/test_dispatch_parity.py",
+    "tests/test_evidence_bundle_contracts.py",
+    "tests/test_evidence_review.py",
+    "tests/test_excel_review.py",
+    "tests/test_extraction_recovery.py",
+    "tests/test_financial_identity_boundaries.py",
+    "tests/test_folder_recovery_boundaries.py",
+    "tests/test_interface_parity.py",
+    "tests/test_io_cli_argv.py",
+    "tests/test_native_review.py",
+    "tests/test_native_review_ui.py",
+    "tests/test_ocr.py",
+    "tests/test_output_usability.py",
+    "tests/test_processors_compensation.py",
+    "tests/test_qt_desktop.py",
+    "tests/test_quality_assessment.py",
+    "tests/test_rebilling_ledger.py",
+    "tests/test_rebilling_ui.py",
+    "tests/test_record_review_validation.py",
+    "tests/test_report_publication_boundaries.py",
+    "tests/test_result_snapshot.py",
+    "tests/test_review_application_2026.py",
+    "tests/test_review_bundles_2026.py",
+    "tests/test_review_financial_2026.py",
+    "tests/test_review_integrity.py",
+    "tests/test_review_reporting_2026.py",
+    "tests/test_review_session_boundaries.py",
+    "tests/test_run_boundaries.py",
+    "tests/test_run_output_regressions.py",
+    "tests/test_saved_result_rendering.py",
+    "tests/test_saved_result_validation.py",
+    "tests/test_source_link_integrity.py",
 ]

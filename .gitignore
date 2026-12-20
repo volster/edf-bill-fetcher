@@ -43,6 +43,8 @@ output/
 .mypy_cache/
 .ruff_cache/
 .codegraph/
+mutants/
+.hypothesis/
 # Omo scratch dir used by the orchestration tooling.
 .omo/
 # magic-context project-local config + session artefacts.

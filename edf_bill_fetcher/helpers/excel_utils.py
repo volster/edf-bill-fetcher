@@ -19,7 +19,7 @@ import math
 import os
 import re
 import tempfile
-import xml.etree.ElementTree as ET
+import xml.etree.ElementTree as ET  # nosec B405 -- parses only this process's own just-written xlsx (see _sheet_title_by_xml_path), never an uploaded file
 import zipfile
 from typing import Any
 
@@ -158,8 +158,8 @@ def _sheet_title_by_xml_path(zin: zipfile.ZipFile) -> dict[str, str]:
     empty dict when either part is missing or unparseable.
     """
     try:
-        workbook = ET.fromstring(zin.read("xl/workbook.xml"))
-        rels = ET.fromstring(zin.read("xl/_rels/workbook.xml.rels"))
+        workbook = ET.fromstring(zin.read("xl/workbook.xml"))  # nosec B314
+        rels = ET.fromstring(zin.read("xl/_rels/workbook.xml.rels"))  # nosec B314
     except (KeyError, ET.ParseError):
         return {}
 
