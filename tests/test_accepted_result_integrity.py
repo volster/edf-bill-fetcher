@@ -249,6 +249,77 @@ def test_multirow_sap_event_keeps_exact_source_rows_in_order():
     assert encode_result(decode_result(payload), "multirow") == payload
 
 
+def test_a_nonfinite_payload_value_is_rejected_before_any_field_decoding(accepted_models):
+    payload = copy.deepcopy(accepted_models)
+    payload["analysis"]["input_fingerprint"] = float("nan")
+    with pytest.raises(ValueError, match="Nonfinite number"):
+        decode_result(payload)
+
+
+def test_an_unsupported_schema_version_names_the_problem(accepted_models):
+    payload = copy.deepcopy(accepted_models)
+    payload["schema_version"] = 4
+    with pytest.raises(ValueError, match="Unsupported result schema version"):
+        decode_result(payload)
+
+
+def test_non_array_sources_name_the_problem(accepted_models):
+    payload = copy.deepcopy(accepted_models)
+    payload["request"]["sources"] = {}
+    with pytest.raises(ValueError, match="Sources must be an array"):
+        decode_result(payload)
+
+
+def test_non_array_observations_name_the_problem(accepted_models):
+    payload = copy.deepcopy(accepted_models)
+    payload["evidence"]["observations"] = {}
+    with pytest.raises(ValueError, match="Observations must be an array"):
+        decode_result(payload)
+
+
+def test_a_tampered_observation_identity_names_the_problem(accepted_models):
+    payload = copy.deepcopy(accepted_models)
+    payload["evidence"]["observations"][0]["raw"]["Account"] = "TAMPERED"
+    with pytest.raises(ValueError, match="Observation identity does not match original evidence"):
+        decode_result(payload)
+
+
+def test_a_non_numeric_daily_charge_names_the_problem(accepted_models):
+    payload = copy.deepcopy(accepted_models)
+    payload["analysis"]["summary"]["mean_daily_charge"] = "1.00"
+    with pytest.raises(ValueError, match="Daily charge must be numeric"):
+        decode_result(payload)
+
+
+# decode_result's two `zip(..., strict=True)` calls over the restored SAP
+# events/source-indexes (top-level pairing, and each event's rows against
+# its own indexes) are mutmut survivors for `strict=False`/`None`/omitted,
+# but both length relationships are already enforced by _validate_models
+# (called just beforehand, on the same payload) before either zip is ever
+# reached, so strict=True can never actually diverge from strict=False here
+# -- equivalent mutants, not missing coverage.
+
+
+def test_a_sap_event_without_any_tracked_financial_rows_is_rejected():
+    accepted = snapshot([bill()])
+    payload = encode_result(accepted, "no-financial-rows")
+    sap = payload["analysis"]["models"]["sap"]["payload"]
+    sap["events"] = [
+        to_snapshot_json(SapBackBillingEvent("CLEAR-1", None, "Known event", rows=[{"Amount": 100}]))
+    ]
+    sap["event_source_indexes"] = [[0]]
+    with pytest.raises(ValueError, match="missing source row"):
+        decode_result(payload)
+
+
+def test_a_contract_side_reconciliation_detail_is_bounded_by_the_contracts_table(accepted_models):
+    payload = copy.deepcopy(accepted_models)
+    details = payload["analysis"]["models"]["reconciliation"]["payload"]["details"]
+    details.append({"entity": "Contract", "side": "edf", "index": 0, "values": []})
+    with pytest.raises(ValueError, match="missing source row"):
+        decode_result(payload)
+
+
 def test_legacy_originals_and_manifest_are_retained_without_missing_source_notes():
     manifest = {"source": {"Attachment Name": "fixture.pdf"}}
     result = migrate_legacy(

@@ -127,6 +127,13 @@ semver-friendly.
     of groups, a non-text overlap reason, a duplicate group within one
     ledger entry, and an invalid or non-canonical ledger balance all
     going unchecked.
+  - `decode_result` had several rejection messages never checked for
+    their actual text, a nonfinite JSON value (NaN/Infinity) anywhere in
+    the stored payload going unvalidated, a missing `sap_financial_rows`
+    legacy history crashing instead of cleanly rejecting any SAP event
+    that references it, and a reconciliation detail on the "edf" side
+    referencing the contracts table using the wrong row count to bound
+    its index.
 
 ### Changed
 
