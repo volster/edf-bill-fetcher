@@ -117,6 +117,16 @@ semver-friendly.
     than replaced with a fresh token, and that reused token being
     propagated to any other row that shared the old id, while a row
     whose id was never part of the match is left untouched.
+  - `_validate_claims` (saved-result claim-reconciliation payload
+    validation) had several rejection messages never checked for their
+    actual text, a non-object group `input`, a duplicate claim group id,
+    a group marked ready despite a withdrawn status or a missing further
+    reduction, a `relief_received`/`cancellation_offsets` value wrongly
+    allowed to be optional, the overlap list's exact 500,000-entry cap,
+    an overlap referencing the same group twice or with the wrong number
+    of groups, a non-text overlap reason, a duplicate group within one
+    ledger entry, and an invalid or non-canonical ledger balance all
+    going unchecked.
 
 ### Changed
 

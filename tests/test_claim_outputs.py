@@ -544,6 +544,163 @@ def test_corrupt_stored_claims_fail_closed_without_recomputing_accepted_numbers(
     _validate_claims(accepted.claims, accepted.rebilling_ledger)
 
 
+@pytest.fixture
+def two_group_overlap(reviewed):
+    root, snapshot = reviewed
+    native = ReviewSession(snapshot)
+    fields = {k: v for k, v in native.claims["C1"].items() if k not in {"id", "source_digest"}}
+    fields.update(members=[rid("a")], credits=[])
+    native.set_claim("C1", **fields)
+    fields.update(members=[rid("b")])
+    native.set_claim("C2", **fields)
+    baseline = analyse_session(native, root / "overlap.json")
+    accepted = view(baseline)
+    return accepted.claims, accepted.rebilling_ledger
+
+
+def test_a_reused_proposed_reduction_validator_is_not_optional_when_ready(reviewed):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    _, snapshot = reviewed
+    accepted = view(snapshot)
+    model = copy.deepcopy(accepted.claims)
+    model["proposed_reduction"] = None
+    with pytest.raises(ValueError):
+        _validate_claims(model, accepted.rebilling_ledger)
+
+
+def test_a_non_dict_claim_group_input_is_rejected(reviewed):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    _, snapshot = reviewed
+    accepted = view(snapshot)
+    model = copy.deepcopy(accepted.claims)
+    model["groups"][0]["input"] = None
+    with pytest.raises(ValueError, match="Stored claim group disagrees"):
+        _validate_claims(model, accepted.rebilling_ledger)
+
+
+def test_a_duplicate_claim_group_id_is_rejected(two_group_overlap):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    model, ledger = two_group_overlap
+    model = copy.deepcopy(model)
+    model["groups"] = [model["groups"][0], model["groups"][0]]
+    with pytest.raises(ValueError, match="Stored claim group disagrees"):
+        _validate_claims(model, ledger)
+
+
+def test_a_ready_group_needs_its_status_reviewed_and_a_further_reduction(reviewed):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    _, snapshot = reviewed
+    accepted = view(snapshot)
+
+    missing_reduction = copy.deepcopy(accepted.claims)
+    missing_reduction["groups"][0]["further_reduction"] = None
+    with pytest.raises(ValueError, match="Unresolved claim group cannot be ready"):
+        _validate_claims(missing_reduction, accepted.rebilling_ledger)
+
+    not_reviewed = copy.deepcopy(accepted.claims)
+    not_reviewed["groups"][0]["input"]["status"] = "draft"
+    not_reviewed["input"]["groups"][0]["status"] = "draft"
+    with pytest.raises(ValueError, match="Unresolved claim group cannot be ready"):
+        _validate_claims(not_reviewed, accepted.rebilling_ledger)
+
+
+def test_a_further_reduction_is_optional_only_once_the_group_is_not_ready(reviewed):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    _, snapshot = reviewed
+    accepted = view(snapshot)
+    model = copy.deepcopy(accepted.claims)
+    model["ready"] = False
+    model["proposed_reduction"] = None
+    model["groups"][0]["ready"] = False
+    model["groups"][0]["further_reduction"] = None
+    _validate_claims(model, accepted.rebilling_ledger)
+
+
+def test_relief_received_is_never_optional_even_when_further_reduction_is(reviewed):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    _, snapshot = reviewed
+    accepted = view(snapshot)
+    model = copy.deepcopy(accepted.claims)
+    model["groups"][0]["relief_received"] = None
+    with pytest.raises(ValueError):
+        _validate_claims(model, accepted.rebilling_ledger)
+
+
+def test_claim_overlaps_length_cap_is_exactly_five_hundred_thousand(reviewed):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    _, snapshot = reviewed
+    accepted = view(snapshot)
+    at_cap = copy.deepcopy(accepted.claims)
+    at_cap["overlaps"] = [{}] * 500000
+    with pytest.raises(ValueError, match="Expected object fields"):
+        _validate_claims(at_cap, accepted.rebilling_ledger)
+
+    over_cap = copy.deepcopy(accepted.claims)
+    over_cap["overlaps"] = [{}] * 500001
+    with pytest.raises(ValueError, match=r"^Invalid claim overlap or ledger results$"):
+        _validate_claims(over_cap, accepted.rebilling_ledger)
+
+
+def test_an_overlap_cannot_reference_the_same_group_twice(two_group_overlap):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    model, ledger = two_group_overlap
+    model = copy.deepcopy(model)
+    model["overlaps"][0]["groups"] = ["C2", "C2"]
+    with pytest.raises(ValueError, match="Invalid claim overlap review"):
+        _validate_claims(model, ledger)
+
+
+def test_an_overlap_pair_must_have_exactly_two_groups(two_group_overlap):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    model, ledger = two_group_overlap
+    model = copy.deepcopy(model)
+    model["overlaps"][0]["groups"] = ["C1"]
+    with pytest.raises(ValueError):
+        _validate_claims(model, ledger)
+
+
+def test_an_overlap_reason_must_be_text(two_group_overlap):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    model, ledger = two_group_overlap
+    model = copy.deepcopy(model)
+    model["overlaps"][0]["reason"] = 123
+    with pytest.raises(ValueError, match="Invalid claim overlap review"):
+        _validate_claims(model, ledger)
+
+
+def test_a_duplicate_group_within_one_ledger_entry_names_the_problem(reviewed):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    _, snapshot = reviewed
+    accepted = view(snapshot)
+    model = copy.deepcopy(accepted.claims)
+    model["ledgers"][0]["groups"] = ["C1", "C1"]
+    with pytest.raises(ValueError, match=r"^Duplicate ledger claim group$"):
+        _validate_claims(model, accepted.rebilling_ledger)
+
+
+@pytest.mark.parametrize("field", ["observed_balance", "illustrative_balance"])
+def test_an_invalid_ledger_balance_is_rejected(reviewed, field):
+    from edf_bill_fetcher.io.persistence.result_codec import _validate_claims
+
+    _, snapshot = reviewed
+    accepted = view(snapshot)
+    model = copy.deepcopy(accepted.claims)
+    model["ledgers"][0][field] = "not-money"
+    with pytest.raises(ValueError, match="canonical two-decimal string"):
+        _validate_claims(model, accepted.rebilling_ledger)
+
+
 def test_excluded_group_members_and_withdrawn_details_stay_out_of_focused_claim_tables(
     reviewed, tmp_path
 ):
