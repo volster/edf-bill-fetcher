@@ -42,6 +42,12 @@ semver-friendly.
     required-complete-period/different-source conditions, and the
     New Bill same-invoice shortcut incorrectly firing for different
     invoice numbers.
+  - `component_facts` (free-text bill line-item extraction for energy
+    usage, standing charges, VAT, cancellations and the Direct Debit
+    discount) had no direct unit coverage at all for its regex parsing:
+    the extracted units/rate/amount/detail fields, the energy line's
+    lookback period, and the cancellation/discount credit amounts
+    staying at exactly zero rather than silently becoming 1.
 
 ### Added
 

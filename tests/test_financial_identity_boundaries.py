@@ -17,7 +17,12 @@ from edf_bill_fetcher.processors.preparation import (
     prepare_evidence,
     scope,
 )
-from edf_bill_fetcher.processors.rebilling_ledger import build_ledger, components, validate_schedule
+from edf_bill_fetcher.processors.rebilling_ledger import (
+    build_ledger,
+    component_facts,
+    components,
+    validate_schedule,
+)
 from edf_bill_fetcher.processors.rebilling_ledger import money as ledger_money
 from edf_bill_fetcher.processors.revisions import build_revisions
 from tests.test_claim_reconciliation import evidence
@@ -553,6 +558,86 @@ def test_invalid_interest_configuration_cannot_publish_compensation():
 
     with pytest.raises(ValueError, match="finite and non-negative"):
         estimate_compensation(pd.DataFrame([bill()]), {"credit_interest_rate": -1})
+
+
+def test_component_facts_reads_energy_usage_with_its_lookback_period():
+    text = (
+        "Your usage (1 January 2024 - 31 January 2024) was as follows: "
+        "100 kWh @ Electricity used 15.5p/kWh £15.50"
+    )
+    energy = [f for f in component_facts(text) if f["kind"] == "energy"]
+    assert len(energy) == 1
+    assert energy[0]["units"] == 100.0
+    assert energy[0]["rate"] == 15.5
+    assert energy[0]["amount"] == 15.50
+    assert energy[0]["period_from"] == "2024-01-01"
+    assert energy[0]["period_to"] == "2024-01-31"
+    assert energy[0]["detail"] == "100 kWh @ Electricity used 15.5p/kWh £15.50 (excluding VAT)"
+
+
+def test_component_facts_energy_without_a_lookback_period_leaves_dates_unset():
+    facts = component_facts("100 kWh @ Electricity used 15.5p/kWh £15.50")
+    energy = facts[0]
+    assert energy["period_from"] is None
+    assert energy["period_to"] is None
+
+
+def test_component_facts_reads_a_standing_charge():
+    text = "Standing charge (31 days @ 45.5p per day) £14.11"
+    standing = [f for f in component_facts(text) if f["kind"] == "standing"]
+    assert len(standing) == 1
+    assert standing[0]["units"] == 31.0
+    assert standing[0]["rate"] == 45.5
+    assert standing[0]["amount"] == 14.11
+    assert standing[0]["detail"] == text
+
+
+def test_component_facts_reads_vat():
+    text = "VAT @ 5% of £100.00 £5.00"
+    vat = [f for f in component_facts(text) if f["kind"] == "vat"]
+    assert len(vat) == 1
+    assert vat[0]["rate"] == 5.0
+    assert vat[0]["amount"] == 5.00
+    assert vat[0]["detail"] == text
+
+
+def test_component_facts_reads_an_energy_cancellation_credit():
+    text = "We cancelled your electricity charges (excluding VAT) £50.00"
+    cancellation = [f for f in component_facts(text) if f["kind"] == "cancellation"]
+    assert len(cancellation) == 1
+    assert cancellation[0]["amount"] == -50.00
+    assert cancellation[0]["detail"] == text + " credit (excluding VAT)"
+
+
+def test_component_facts_zero_amount_energy_cancellation_stays_zero_not_one():
+    text = "We cancelled your electricity charges (excluding VAT) £0.00"
+    assert component_facts(text)[0]["amount"] == 0.0
+
+
+def test_component_facts_reads_a_vat_cancellation_credit():
+    text = "Cancelled VAT (on your electricity charges) was £2.50"
+    cancellation = [f for f in component_facts(text) if f["kind"] == "cancellation"]
+    assert len(cancellation) == 1
+    assert cancellation[0]["amount"] == -2.50
+    assert cancellation[0]["detail"] == text + " credit"
+
+
+def test_component_facts_zero_amount_vat_cancellation_stays_zero_not_one():
+    text = "Cancelled VAT (on your electricity charges) was £0.00"
+    assert component_facts(text)[0]["amount"] == 0.0
+
+
+def test_component_facts_reads_a_direct_debit_discount():
+    text = "Direct Debit Discount @ 3% of £100.00 £3.00"
+    discount = [f for f in component_facts(text) if f["kind"] == "discount"]
+    assert len(discount) == 1
+    assert discount[0]["amount"] == -3.00
+    assert discount[0]["detail"] == text
+
+
+def test_component_facts_zero_amount_discount_stays_zero_not_one():
+    text = "Direct Debit Discount @ 3% of £0.00 £0.00"
+    assert component_facts(text)[0]["amount"] == 0.0
 
 
 def test_extracted_energy_is_not_duplicated_by_component_facts():
