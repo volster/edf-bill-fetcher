@@ -179,6 +179,39 @@ Electricity used 30.000p/kWh £60.00
     assert components({"Source PDF Text": text}) == observed
 
 
+def test_multiple_sub_periods_are_split_on_semicolons_not_whitespace():
+    row = {"Sub Periods": "01/01/2024|31/01/2024|100|10|50;01/02/2024|29/02/2024|200|20|75"}
+    assert len(components(row)) == 2
+
+
+def test_a_malformed_sub_period_does_not_block_a_later_valid_one():
+    row = {"Sub Periods": "bad;01/01/2024|31/01/2024|100|10|50"}
+    assert len(components(row)) == 1
+
+
+def test_a_rebilling_component_keeps_its_own_period_units_rate_and_detail():
+    row = {
+        "Rebilling Components": [
+            {
+                "kind": "standing",
+                "period_from": "01/01/2024",
+                "period_to": "31/01/2024",
+                "units": 31,
+                "rate": 35,
+                "amount": 10.85,
+                "detail": "Standing charge, 31 days @ 35.00p per day",
+            }
+        ]
+    }
+    result = components(row)
+    assert len(result) == 1
+    part = result[0]
+    assert part["period_to"] == "2024-01-31"
+    assert part["units"] == 31
+    assert part["rate"] == 35
+    assert part["detail"] == "Standing charge, 31 days @ 35.00p per day"
+
+
 def test_no_inferred_first_demand_from_invoice_statement_or_reading_dates():
     data = items()
     data[1]["record"].update({"Reading Date": "20/01/2024", "First Billed Date": "01/02/2024"})

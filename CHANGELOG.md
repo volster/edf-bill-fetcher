@@ -149,6 +149,10 @@ semver-friendly.
     Balance-role amount, an off-by-one on the zero-amount boundary for
     payments/credits/refunds, and a newly contradictory period not
     being rejected when the user edits both of its endpoints at once.
+  - `components` had gaps around splitting `Sub Periods` on whitespace
+    instead of semicolons, a malformed sub-period wrongly stopping all
+    later ones from being read, and a rebilling-component's period,
+    units, rate and detail each being read from the wrong field.
 
 ### Changed
 
