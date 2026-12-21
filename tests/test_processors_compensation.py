@@ -354,6 +354,35 @@ def test_same_day_refund_after_credit_suppresses_interest_rows() -> None:
     assert rows == []
 
 
+def test_events_after_the_valuation_date_are_excluded_from_accrual() -> None:
+    """A refund posted after the `as_of` valuation date must not affect the
+    interest scenario: accrual stops at the valuation date (2 days beyond
+    the 90-day hold window), not run on to the future refund (32 days)."""
+    df = pd.DataFrame(
+        [
+            _record(
+                "KCR-0010",
+                "01 Mar 2026",
+                -50.00,
+                "01 Feb 2026",
+                "28 Feb 2026",
+            ),
+            _record(
+                "PAY-0010",
+                "01 Jul 2026",
+                50.00,
+                "01 Feb 2026",
+                "28 Feb 2026",
+            ),
+        ]
+    )
+    rows = estimate_compensation(df, config={"as_of": AS_OF, "credit_interest_rate": 0.02})
+    hold_rows = [r for r in rows if r["category"] == "credit_hold_interest"]
+    assert len(hold_rows) == 1
+    assert hold_rows[0]["invoice_ref"] == "KCR-0010"
+    assert hold_rows[0]["days"] == 2  # 2026-05-30 (hold window ends) to 2026-06-01 (as_of)
+
+
 def test_same_day_refund_before_credit_is_documented_limitation() -> None:
     """Pins the documented limitation: a same-date refund listed BEFORE
     the credit row cannot be ordered by the data, so the credit is still

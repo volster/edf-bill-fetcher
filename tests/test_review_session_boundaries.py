@@ -177,6 +177,39 @@ def test_optional_relationship_and_schedule_inputs_preserve_raw_evidence(session
     assert state["review_history"] == []
 
 
+def test_review_history_entries_capture_full_change_context(session, tmp_path):
+    """Each history entry must record which row and invoice it is about,
+    the actual before/after values and the reason given -- not just which
+    field changed."""
+    row_id = key(session, "OLD")
+    original_charge = session.record(row_id)["Period Charge (£)"]
+    invoice = session.record(row_id)["Invoice #"]
+    decisions = [session.decision(item["id"]) for item in session.rows]
+    changed = next(decision for decision in decisions if decision["row_id"] == row_id)
+    changed.update(
+        include=False,
+        changes={"Period Charge (£)": 125},
+        reason="Verified against the original invoice",
+    )
+    _, state, _ = review_inputs(
+        session.snapshot, decisions, input_path=str(tmp_path / "review.json")
+    )
+    history = state["review_history"]
+    charge_entry = next(entry for entry in history if entry["field"] == "Period Charge (£)")
+    assert isinstance(charge_entry["at"], str) and charge_entry["at"]
+    assert charge_entry["row_id"] == row_id
+    assert charge_entry["invoice"] == invoice
+    assert charge_entry["before"] == original_charge
+    assert charge_entry["after"] == 125
+    assert charge_entry["reason"] == "Verified against the original invoice"
+    assert charge_entry["base_fingerprint"] == session.snapshot.input_fingerprint
+    include_entry = next(entry for entry in history if entry["field"] == "Include")
+    assert include_entry["row_id"] == row_id
+    assert include_entry["invoice"] == invoice
+    assert include_entry["before"] is True
+    assert include_entry["after"] is False
+
+
 def test_undo_and_redo_on_a_fresh_draft_are_noops(session):
     before = session.payload()
     session.undo()

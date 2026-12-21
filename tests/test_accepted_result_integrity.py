@@ -313,6 +313,24 @@ def test_accepted_component_workbook_preserves_amounts_and_source_pages(accepted
     assert any(row[0] == "REPLACEMENT" and row[4] == "vat" and row[9] == 5 for row in rows)
 
 
+def test_rebilling_ledger_marks_excluded_documents_as_not_included(accepted_models):
+    payload = copy.deepcopy(accepted_models)
+    corrupt(
+        payload["analysis"]["models"]["sap"]["payload"]["rebilling_ledger"],
+        ("documents", 1, "included"),
+        False,
+    )
+    view = build_report_view(decode_result(payload), RenderSelection(("xlsx",)))
+    wb = Workbook()
+    write_ledger_sheets(wb, view, {})
+    ledger_rows = list(wb["Rebilling ledger"].iter_rows(min_row=5, values_only=True))
+    component_rows = list(wb["Rebilling components"].iter_rows(min_row=5, values_only=True))
+    assert any(row[0] == "OLD" and row[3] == "Yes" for row in ledger_rows)
+    assert any(row[0] == "REPLACEMENT" and row[3] == "No" for row in ledger_rows)
+    assert any(row[0] == "OLD" and row[3] == "Yes" for row in component_rows)
+    assert any(row[0] == "REPLACEMENT" and row[3] == "No" for row in component_rows)
+
+
 def test_unreadable_component_amount_stays_blank_in_the_workbook():
     accepted = snapshot([bill(**{"Sub Periods": "01/01/2024|31/01/2024|100|100|unreadable"})])
     wb = Workbook()

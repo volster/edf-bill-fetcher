@@ -10,6 +10,7 @@ from edf_bill_fetcher.processors.ledger_context import fuel_key, resolve_ledger_
 from edf_bill_fetcher.processors.posting_identity import link_posting_sequences
 from edf_bill_fetcher.processors.preparation import (
     _link_account_history_formats,
+    _link_statement_observations,
     money,
     normalize_record,
     prepare_evidence,
@@ -127,6 +128,105 @@ def test_history_line_requires_a_compatible_dated_original(field, value):
     assert "Reconciled Event ID" not in row
 
 
+def test_history_charge_line_links_to_its_matching_original():
+    """An HTM-sourced New Bill history line is treated as a 'Charge' and,
+    when every matching field agrees with a qualifying original, is linked
+    to it: both rows share the resulting Reconciled Event ID."""
+    original = normalize_record(bill())
+    historical = normalize_record(
+        bill(
+            **{
+                "Source": "HTM Account History",
+                "Source ID": "statement-1",
+                "Entry Type": "New Bill",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+            }
+        )
+    )
+    rows = [original, historical]
+    _link_statement_observations(rows)
+    assert historical["Original Invoice #"] == original["Invoice #"]
+    assert historical["First Billed Date"] == original["Date"]
+    assert historical["Date"] == original["Date"]
+    assert historical["Billing Date Status"] == "Corroborated by original invoice"
+    assert historical["Reconciled Event ID"]
+    assert historical["Reconciled Event ID"] == original["Reconciled Event ID"]
+    assert "Reconciliation Review" not in historical
+
+
+def test_history_credit_line_links_when_its_own_date_matches():
+    """A history line for a Credit (not the HTM 'Charge' ternary) links to
+    its original once every field, including the credit's own exact date,
+    agrees -- the extra date check that only applies to Credit kind."""
+    original = normalize_record(bill(**{"Entry Type": "Credit", "Transaction Amount (£)": -100}))
+    historical = normalize_record(
+        bill(
+            **{
+                "Entry Type": "Credit",
+                "Transaction Amount (£)": -100,
+                "Source": "Statement Reconciliation",
+                "Source ID": "statement-3",
+                "Document Role": "Historical account statement",
+                "Date": "01/02/2024",
+                "Document Date": "01/04/2024",
+            }
+        )
+    )
+    rows = [original, historical]
+    _link_statement_observations(rows)
+    assert historical["Original Invoice #"] == original["Invoice #"]
+    assert historical["Billing Date Status"] == "Corroborated by original invoice"
+    assert historical["Reconciled Event ID"] == original["Reconciled Event ID"]
+
+
+def test_htm_sourced_credit_line_keeps_its_own_entry_type_not_charge():
+    """The 'Charge' reclassification only applies to an HTM-sourced New
+    Bill; an HTM-sourced Credit keeps its own Entry Type and must still be
+    matched against a Credit original, not a New Bill one."""
+    original = normalize_record(bill(**{"Entry Type": "Credit", "Transaction Amount (£)": -100}))
+    historical = normalize_record(
+        bill(
+            **{
+                "Entry Type": "Credit",
+                "Transaction Amount (£)": -100,
+                "Source": "HTM Account History",
+                "Source ID": "statement-4",
+                "Document Role": "Historical account statement",
+                "Date": "01/02/2024",
+                "Document Date": "01/04/2024",
+            }
+        )
+    )
+    rows = [original, historical]
+    _link_statement_observations(rows)
+    assert historical["Original Invoice #"] == original["Invoice #"]
+    assert historical["Billing Date Status"] == "Corroborated by original invoice"
+
+
+def test_stale_corroborated_status_is_cleared_before_relinking():
+    """Every run revalidates from scratch: a previously corroborated link
+    (from a stale review or reload) is cleared up front, not trusted,
+    before any fresh matching is attempted."""
+    row = normalize_record(
+        bill(
+            **{
+                "Billing Date Status": "Corroborated by original invoice",
+                "Original Invoice #": "OLD-INV",
+                "Reconciled Event ID": "old-token",
+            }
+        )
+    )
+    rows = [row]
+    _link_statement_observations(rows)
+    assert "Reconciled Event ID" not in row
+    assert "Original Invoice #" not in row
+    assert row["First Billed Date"] == "N/A"
+    assert row["Date"] == "N/A"
+    assert row["Billing Date Status"] == "Unknown: original relationship requires revalidation"
+
+
 def test_history_credit_requires_its_own_matching_date():
     original = bill(**{"Entry Type": "Credit", "Transaction Amount (£)": -100})
     historical = {
@@ -139,6 +239,103 @@ def test_history_credit_requires_its_own_matching_date():
     prepared = prepare_evidence([original, historical], {"use_dedup": False})
     assert all("Original Invoice #" not in row for row in prepared.records)
     assert len(prepared.records) == 2
+
+
+def test_normalize_record_deep_copies_nested_structures():
+    """normalize_record must preserve evidence: mutating its output must
+    never reach back into the caller's original record."""
+    nested = {"inner": ["original"]}
+    record = {"Custom Field": nested}
+    normalized = normalize_record(record)
+    normalized["Custom Field"]["inner"].append("mutated")
+    assert nested["inner"] == ["original"]
+
+
+def test_htm_source_alone_implies_balance_role_regardless_of_entry_type():
+    normalized = normalize_record({"Source": "HTM Account History", "Entry Type": "Something Unusual"})
+    assert normalized["Amount Kind"] == "Balance"
+
+
+def test_review_explicit_amounts_blocks_balance_and_transaction_backfill():
+    normalized = normalize_record(
+        {
+            "Entry Type": "New Bill",
+            "Amount (£)": 100,
+            "Period Charge (£)": 80,
+            "Review Explicit Amounts": True,
+        }
+    )
+    assert normalized["Balance (£)"] is None
+    assert normalized["Transaction Amount (£)"] is None
+
+
+def test_payment_transaction_amount_prefers_period_charge_over_balance_amount():
+    normalized = normalize_record({"Entry Type": "Payment", "Period Charge (£)": 50, "Amount (£)": 999})
+    assert normalized["Transaction Amount (£)"] == -50.0
+
+
+def test_payment_transaction_amount_is_unset_without_a_transaction_role_or_charge():
+    normalized = normalize_record(
+        {"Entry Type": "Payment", "Amount Kind": "Balance", "Amount (£)": 777}
+    )
+    assert normalized["Transaction Amount (£)"] is None
+
+
+def test_refund_transaction_amount_is_unset_without_a_transaction_role_or_charge():
+    normalized = normalize_record(
+        {"Entry Type": "Refund", "Amount Kind": "Balance", "Amount (£)": 777}
+    )
+    assert normalized["Transaction Amount (£)"] is None
+
+
+def test_ongoing_balance_without_a_period_charge_leaves_transaction_amount_unset():
+    normalized = normalize_record(
+        {"Entry Type": "Ongoing Balance", "Amount Kind": "Transaction", "Amount (£)": 450}
+    )
+    assert normalized["Transaction Amount (£)"] is None
+
+
+def test_ongoing_balance_with_a_period_charge_sets_transaction_amount():
+    normalized = normalize_record({"Entry Type": "Ongoing Balance", "Period Charge (£)": 45})
+    assert normalized["Transaction Amount (£)"] == 45.0
+
+
+def test_energy_unit_rate_is_read_directly_when_present():
+    normalized = normalize_record(
+        {"Energy Unit Rate (p/kWh)": 20, "Unit Rate Basis": "Billed", "Unit Rate (p/kWh)": 99}
+    )
+    assert normalized["Energy Unit Rate (p/kWh)"] == 20.0
+    assert normalized["Unit Rate (p/kWh)"] == 20.0
+
+
+def test_unit_rate_fallback_is_skipped_when_basis_is_not_extracted():
+    normalized = normalize_record({"Unit Rate Basis": "Billed", "Unit Rate (p/kWh)": 50})
+    assert normalized["Energy Unit Rate (p/kWh)"] is None
+
+
+def test_unit_rate_fallback_applies_when_basis_is_extracted():
+    normalized = normalize_record({"Unit Rate Basis": "Extracted", "Unit Rate (p/kWh)": 50})
+    assert normalized["Energy Unit Rate (p/kWh)"] == 50.0
+
+
+def test_extracted_energy_unit_rate_takes_priority_over_basis_fallback():
+    normalized = normalize_record(
+        {"Energy Unit Rate (p/kWh)": 12.0, "Unit Rate Basis": "Extracted", "Unit Rate (p/kWh)": 99.0}
+    )
+    assert normalized["Unit Rate (p/kWh)"] == 12.0
+
+
+def test_percent_change_is_always_reset_to_none():
+    normalized = normalize_record({"% Change": 42})
+    assert normalized["% Change"] is None
+
+
+def test_missing_identity_fields_default_to_empty_string_not_none():
+    normalized = normalize_record({})
+    assert normalized["Account"] == ""
+    assert normalized["Meter"] == ""
+    assert normalized["Register"] == ""
+    assert normalized["Fuel"] == ""
 
 
 def test_repeated_events_in_one_history_source_are_flagged_without_merging():

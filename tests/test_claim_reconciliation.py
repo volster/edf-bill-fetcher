@@ -222,6 +222,7 @@ def test_a_credit_cannot_be_spent_twice_across_reviewed_groups():
         "draft",
         "conflicting_meter",
         "missing_account",
+        "no_members",
         "unknown_credit",
         "excess_credit",
         "excess_relief",
@@ -240,6 +241,9 @@ def test_invalid_or_changed_evidence_never_becomes_a_publishable_total(change):
         items[1]["record"]["Meter"] = "OTHER"
     elif change == "missing_account":
         items[1]["record"]["Account"] = ""
+    elif change == "no_members":
+        claim["status"] = "draft"
+        claim["members"] = []
     elif change == "unknown_credit":
         items[2]["record"]["Transaction Amount (£)"] = None
         claim["credits"] = [credit("10")]
@@ -253,6 +257,13 @@ def test_invalid_or_changed_evidence_never_becomes_a_publishable_total(change):
     model = reconcile(items, updated, [claim])
     assert not model["ready"]
     assert model["proposed_reduction"] is None
+    expected_issue = {
+        "conflicting_meter": "Conflicting fuel, meter or register identities cannot be consolidated.",
+        "missing_account": "An assigned record has no known account; verify its identity.",
+        "no_members": "No challenged bills have been assigned to this group.",
+    }.get(change)
+    if expected_issue is not None:
+        assert expected_issue in model["groups"][0]["issues"]
 
 
 def test_linking_accounts_needs_a_shared_supply_and_explicit_evidence_reason():

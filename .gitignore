@@ -44,6 +44,7 @@ output/
 .ruff_cache/
 .codegraph/
 mutants/
+.mutmut-cache
 .hypothesis/
 # Omo scratch dir used by the orchestration tooling.
 .omo/

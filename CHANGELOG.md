@@ -8,6 +8,35 @@ semver-friendly.
 
 ## [Unreleased]
 
+### Fixed
+
+- A full mutation-testing pass over the critical financial/integrity modules
+  surfaced several real coverage gaps, closed here with new or strengthened
+  tests (no production-code bugs were found live, but the gaps meant a
+  regression could have slipped through):
+  - The Rebilling ledger/components sheets' "Included" Yes/No column had no
+    test asserting it actually reflects each record's inclusion decision.
+  - `build_reconciliation`'s validation-issue messages (empty membership,
+    missing account identity, conflicting fuel/meter/register) were
+    triggered by existing tests but never checked for their exact text.
+  - `_credit_episodes` (compensation estimates) had no test pinning down
+    that events dated after the `as_of` valuation date are excluded from
+    interest accrual, rather than merely unparsable ones.
+  - `_link_statement_observations` (historical account-statement matching)
+    had no "happy path" coverage at all: every existing test only checked
+    that a *bad* match correctly failed to link, never that a *good* one
+    succeeds, including the HTM-sourced "Charge" reclassification rule and
+    the stale-match revalidation reset.
+  - `review_inputs`'s audit-trail history entries were checked only for
+    which field changed, never for the entry's actual before/after values,
+    row/invoice identity, or reason text.
+  - `normalize_record` had no coverage for several of its inference
+    branches: HTM-sourced balance detection regardless of entry type,
+    the `Review Explicit Amounts` flag's protection against overwriting a
+    human-confirmed figure, the Payment/Refund/Ongoing Balance transaction
+    sign/amount inference chains, the Unit Rate "Extracted" fallback, and
+    that it deep-copies its input rather than aliasing it.
+
 ### Added
 
 - `edf-web` and the Docker Compose setup now default to the first free port
