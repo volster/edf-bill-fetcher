@@ -283,23 +283,77 @@ def test_linking_accounts_needs_a_shared_supply_and_explicit_evidence_reason():
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
+    ("field", "value", "message"),
     [
-        ("reduction", -1),
-        ("challenged", True),
-        ("reduction", "nan"),
-        ("reduction", "1.001"),
-        ("reduction", "121"),
-        ("status", "legal entitlement"),
-        ("members", ["missing"]),
-        ("members", ["a", "a"]),
-        ("reason", ""),
+        ("reduction", -1, "non-negative money"),
+        ("challenged", True, "non-negative money"),
+        ("reduction", "nan", "non-negative money"),
+        ("reduction", "1.001", "non-negative money"),
+        ("reduction", "121", "cannot exceed it"),
+        ("status", "legal entitlement", "draft, reviewed or withdrawn"),
+        ("members", ["missing"], "unique, known bill records"),
+        ("members", ["a", "a"], "unique, known bill records"),
+        ("reason", "", "text of at most"),
+        ("title", "", "text of at most"),
+        ("title", "x" * 201, "text of at most"),
     ],
 )
-def test_bad_claim_inputs_are_rejected(field, value):
+def test_bad_claim_inputs_are_rejected(field, value, message):
     items, ledger = evidence()
-    with pytest.raises(ValueError):
+    with pytest.raises(ValueError, match=message):
         group(items, ledger, **{field: value})
+
+
+def test_credit_allocation_of_exactly_one_pound_is_allowed():
+    items, ledger = evidence()
+    claim = group(items, ledger, credits=[credit("1.00")])
+    assert claim["credits"][0]["amount"] == "1.00"
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [("reason", ""), ("reason", " ")],
+)
+def test_credit_allocation_reason_is_required(field, value):
+    items, ledger = evidence()
+    with pytest.raises(ValueError, match="text of at most"):
+        group(items, ledger, credits=[{**credit("10"), field: value}])
+
+
+def test_separation_reason_is_required():
+    items, ledger = evidence()
+    left = group(items, ledger, "C1", ("a",))
+    right = group(items, ledger, "C2", ("b",))
+    state = empty_state()
+    state["groups"] = [left, right]
+    state["separations"] = [
+        {
+            "groups": ["C1", "C2"],
+            "reason": "",
+            "source_digest": separation_digest(items, ledger, left, right),
+        }
+    ]
+    with pytest.raises(ValueError, match="text of at most"):
+        validate_state(items, state)
+
+
+def test_validate_state_does_not_alias_separation_group_lists():
+    items, ledger = evidence()
+    left = group(items, ledger, "C1", ("a",))
+    right = group(items, ledger, "C2", ("b",))
+    state = empty_state()
+    state["groups"] = [left, right]
+    pair = ["C1", "C2"]
+    state["separations"] = [
+        {
+            "groups": pair,
+            "reason": "Verified distinct charge allocations on the original bills",
+            "source_digest": separation_digest(items, ledger, left, right),
+        }
+    ]
+    result = validate_state(items, state)
+    pair.append("mutated")
+    assert result["separations"][0]["groups"] == ["C1", "C2"]
 
 
 def test_missing_or_conflicting_balance_observations_do_not_turn_into_zero():

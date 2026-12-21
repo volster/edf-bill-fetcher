@@ -53,6 +53,19 @@ semver-friendly.
     than being silently skipped, for duplicate comparison pairs being
     rejected, or for the matched/unallocated validator selection that
     decides whether a missing comparison amount is acceptable.
+  - `validate_state` (claim review input validation) had its title,
+    credit-reason and separation-reason length/required checks exercised
+    only for the trigger, never for the exact rejection message, plus no
+    coverage for the exact positive-pound credit boundary or for
+    separation group lists being copied rather than aliased.
+  - `resolve_ledger_context` had no coverage for a successful SAP/Kraken
+    account alias actually merging two records, for an alias being
+    rejected without any origin evidence, for the Source File fallback
+    when no Source ID is present, for two legacy accounts that both
+    alias to the same modern account being correctly treated as
+    ambiguous rather than merged, for the Fuel Type fallback, or for a
+    stale `Ledger Identity Basis` note being cleared when no longer
+    warranted.
 
 ### Added
 

@@ -5,6 +5,7 @@ from decimal import Decimal
 
 import pytest
 
+from edf_bill_fetcher.helpers.identity import account_key
 from edf_bill_fetcher.processors.compensation import estimate_compensation
 from edf_bill_fetcher.processors.ledger_context import fuel_key, resolve_ledger_context
 from edf_bill_fetcher.processors.posting_identity import link_posting_sequences
@@ -69,6 +70,73 @@ def test_chained_account_aliases_remain_unmerged_and_originals_unchanged():
     resolved, _ = resolve_ledger_context(records, sources)
     assert len({scope(row)[0] for row in resolved}) == 3
     assert (records, sources) == before
+
+
+def test_a_single_sap_kraken_alias_pair_merges_accounts():
+    records = [bill(Account="111"), bill(Account="222")]
+    sources = [{"SAP Account Number": "111", "Kraken ID": "222", "Source ID": "header-1"}]
+    resolved, _ = resolve_ledger_context(records, sources)
+    assert len({scope(row)[0] for row in resolved}) == 1
+
+
+def test_alias_without_any_origin_evidence_does_not_merge():
+    records = [bill(Account="111"), bill(Account="222")]
+    sources = [{"SAP Account Number": "111", "Kraken ID": "222"}]
+    resolved, _ = resolve_ledger_context(records, sources)
+    assert len({scope(row)[0] for row in resolved}) == 2
+
+
+def test_alias_evidence_falls_back_to_source_file_when_source_id_is_absent():
+    records = [bill(Account="111"), bill(Account="222")]
+    sources = [{"SAP Account Number": "111", "Kraken ID": "222", "Source File": "import.csv"}]
+    resolved, _ = resolve_ledger_context(records, sources)
+    assert len({scope(row)[0] for row in resolved}) == 1
+    basis_notes = [row.get("Ledger Identity Basis", "") for row in resolved]
+    assert any("import.csv" in note for note in basis_notes)
+
+
+def test_account_falls_back_to_sap_account_number_when_account_is_missing():
+    records = [bill(Account="")]
+    records[0]["SAP Account Number"] = "999"
+    resolved, _ = resolve_ledger_context(records, [])
+    assert resolved[0]["Ledger Account"] == account_key("999")
+
+
+def test_resolve_ledger_context_clears_a_stale_identity_basis_note_when_no_longer_needed():
+    record = bill(Account="111")
+    record["Ledger Identity Basis"] = "stale note from a previous mismatch"
+    resolved, _ = resolve_ledger_context([record], [])
+    assert "Ledger Identity Basis" not in resolved[0]
+
+
+def test_resolve_ledger_context_marks_inferred_fuel_as_analytical_only():
+    records = [
+        bill(Account="111", Fuel="Electricity"),
+        bill(Account="111", Fuel=""),
+    ]
+    resolved, _ = resolve_ledger_context(records, [])
+    basis = [row.get("Ledger Identity Basis") for row in resolved]
+    assert basis[0] is None
+    assert basis[1] is not None
+    assert "Alias sources:" not in basis[1]
+    assert resolved[1]["Ledger Fuel"] == resolved[0]["Ledger Fuel"]
+
+
+def test_fuel_falls_back_to_fuel_type_when_fuel_is_blank():
+    record = bill(Account="111", Fuel="")
+    record["Fuel Type"] = "Gas"
+    resolved, _ = resolve_ledger_context([record], [])
+    assert resolved[0]["Ledger Fuel"] == fuel_key("Gas")
+
+
+def test_two_legacy_accounts_aliasing_to_the_same_modern_account_do_not_merge():
+    records = [bill(Account="111"), bill(Account="222"), bill(Account="999")]
+    sources = [
+        {"SAP Account Number": "111", "Kraken ID": "999", "Source ID": "header-1"},
+        {"SAP Account Number": "222", "Kraken ID": "999", "Source ID": "header-2"},
+    ]
+    resolved, _ = resolve_ledger_context(records, sources)
+    assert len({scope(row)[0] for row in resolved}) == 3
 
 
 @pytest.mark.parametrize("ids", ['["first", "second"]', "unreadable JSON"])
