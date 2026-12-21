@@ -98,6 +98,25 @@ semver-friendly.
     day late-exemption boundary, a charge exactly at `analysis_min`
     being kept, and the returned frame never exposing a raw `index`
     column or losing its original row order among same-day entries.
+  - `_validate_models` (saved-result SAP/payment/compensation payload
+    validation) had several rejection messages never checked for their
+    actual text, a stored model payload that isn't an object being
+    accepted, the ledger overview's exact 100,000-row cap, a non-string
+    scope part, an invalid or non-canonical ledger balance, a
+    non-ISO-format ledger observation date, an invalid precomputed
+    analyses frame, a non-`SapBackBillingEvent` event object, and a
+    non-object row inside a SAP position's events/reconciliation lists
+    all going unchecked.
+  - `link_posting_sequences` (cross-source payment/credit identity
+    linking between account histories and statements) had almost no
+    direct coverage: a stale `Transaction Identity Review` note being
+    cleared even when unrelated to a match, a blank account never being
+    matched, two unrelated single-source postings never being
+    cross-matched, and -- the most significant gap -- a pre-existing
+    `Reconciled Event ID` being reused (as the lexical minimum) rather
+    than replaced with a fresh token, and that reused token being
+    propagated to any other row that shared the old id, while a row
+    whose id was never part of the match is left untouched.
 
 ### Changed
 

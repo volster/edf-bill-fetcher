@@ -153,6 +153,123 @@ def test_invalid_posting_date_cannot_create_a_shared_payment_identity():
     assert "Reconciled Event ID" not in rows[0]
 
 
+class TestLinkPostingSequences:
+    # Two real mutmut survivors for link_posting_sequences are not covered
+    # here: the `continue` -> `break` mutations in the per-ledger-group and
+    # per-key loops over `by_ledger.values()` / `keys` (mutants that skip a
+    # *later* group/key once an earlier one is flagged "insufficient" or
+    # "repeated"). Distinguishing them needs two groups/keys in the same
+    # `common = left.keys() & right.keys()` set, and CPython's set iteration
+    # order for those tuple keys is hash-seed-dependent (this project does
+    # not pin PYTHONHASHSEED) -- so any test for them would pass or fail by
+    # chance depending on which key happens to be visited first, rather than
+    # on the code under test. Chasing them would add flakiness, not coverage.
+
+    @staticmethod
+    def payment(**overrides):
+        return bill(**{"Entry Type": "Payment", "Transaction Amount (£)": -100, **overrides})
+
+    @staticmethod
+    def statement(**overrides):
+        return TestLinkPostingSequences.payment(
+            **{
+                "Source": "Statement Reconciliation",
+                "Source ID": "stmt-main",
+                "Document Role": "Historical account statement",
+                **overrides,
+            }
+        )
+
+    @staticmethod
+    def history(**overrides):
+        return TestLinkPostingSequences.payment(
+            **{"Source": "HTM Account History", "Source ID": "hist-main", **overrides}
+        )
+
+    def test_a_stale_review_note_is_cleared_from_an_unrelated_row(self):
+        row = bill(**{"Entry Type": "New Bill", "Transaction Identity Review": "stale note"})
+        link_posting_sequences([row])
+        assert "Transaction Identity Review" not in row
+
+    def test_a_non_payment_row_before_a_match_does_not_block_it(self):
+        rows = [
+            bill(**{"Entry Type": "New Bill"}),
+            self.statement(**{"Date": "01/01/2024"}),
+            self.history(**{"Date": "01/01/2024"}),
+        ]
+        link_posting_sequences(rows)
+        assert rows[1]["Transaction Identity Review"]
+        assert rows[2]["Transaction Identity Review"]
+
+    def test_a_missing_amount_before_a_match_does_not_block_it(self):
+        rows = [
+            self.payment(**{"Transaction Amount (£)": None}),
+            self.statement(**{"Date": "01/01/2024"}),
+            self.history(**{"Date": "01/01/2024"}),
+        ]
+        link_posting_sequences(rows)
+        assert rows[1]["Transaction Identity Review"]
+        assert rows[2]["Transaction Identity Review"]
+
+    def test_an_unparseable_date_before_a_match_does_not_block_it(self):
+        rows = [
+            self.payment(**{"Date": "unreadable"}),
+            self.statement(**{"Date": "01/01/2024"}),
+            self.history(**{"Date": "01/01/2024"}),
+        ]
+        link_posting_sequences(rows)
+        assert rows[1]["Transaction Identity Review"]
+        assert rows[2]["Transaction Identity Review"]
+
+    def test_a_blank_source_id_before_a_match_does_not_block_it(self):
+        rows = [
+            self.payment(**{"Source ID": ""}),
+            self.statement(**{"Date": "01/01/2024"}),
+            self.history(**{"Date": "01/01/2024"}),
+        ]
+        link_posting_sequences(rows)
+        assert rows[1]["Transaction Identity Review"]
+        assert rows[2]["Transaction Identity Review"]
+
+    def test_a_blank_account_posting_is_never_matched(self):
+        rows = [
+            self.statement(**{"Account": "", "Date": "01/01/2024"}),
+            self.history(**{"Account": "", "Date": "01/01/2024"}),
+        ]
+        link_posting_sequences(rows)
+        assert "Transaction Identity Review" not in rows[0]
+        assert "Transaction Identity Review" not in rows[1]
+        assert "Reconciled Event ID" not in rows[0]
+        assert "Reconciled Event ID" not in rows[1]
+
+    def test_unrelated_single_source_postings_are_never_cross_matched(self):
+        rows = [
+            self.statement(**{"Date": "01/01/2024", "Transaction Amount (£)": -50}),
+            self.history(**{"Date": "01/02/2024", "Transaction Amount (£)": -75}),
+        ]
+        link_posting_sequences(rows)
+        assert "Transaction Identity Review" not in rows[0]
+        assert "Transaction Identity Review" not in rows[1]
+
+    def test_a_prior_reconciled_event_id_is_reused_as_the_minimum_and_propagated(self):
+        stmt1 = self.statement(**{"Date": "01/01/2024", "Reconciled Event ID": "old-b"})
+        hist1 = self.history(**{"Date": "01/01/2024", "Reconciled Event ID": "old-a"})
+        stmt2 = self.statement(**{"Date": "01/02/2024"})
+        hist2 = self.history(**{"Date": "01/02/2024"})
+        stale_row = bill(**{"Entry Type": "New Bill", "Reconciled Event ID": "old-b"})
+        unrelated_row = bill(**{"Entry Type": "New Bill", "Reconciled Event ID": "zzz-unrelated"})
+        rows = [stmt1, hist1, stmt2, hist2, stale_row, unrelated_row]
+        link_posting_sequences(rows)
+        assert stmt1["Reconciled Event ID"] == "old-a"
+        assert hist1["Reconciled Event ID"] == "old-a"
+        assert stale_row["Reconciled Event ID"] == "old-a"
+        assert unrelated_row["Reconciled Event ID"] == "zzz-unrelated"
+        assert stmt1["Transaction Identity Basis"]
+        assert hist1["Transaction Identity Basis"]
+        assert stmt2["Reconciled Event ID"] == hist2["Reconciled Event ID"]
+        assert stmt2["Reconciled Event ID"] != "old-a"
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [

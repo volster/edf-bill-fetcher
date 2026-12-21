@@ -173,6 +173,111 @@ def test_invalid_legacy_input_cannot_be_migrated(legacy: object) -> None:
         migrate_legacy(legacy, request())
 
 
+@pytest.mark.parametrize(
+    ("path", "value"),
+    [
+        (("analysis", "models", "payment", "payload", "type"), "not-a-model"),
+        (("analysis", "models", "payment", "payload", "name"), "ForecastResult"),
+    ],
+)
+def test_model_payload_mismatch_names_the_wrong_model_type(
+    payload: dict, path: tuple, value: object
+) -> None:
+    parent = payload
+    for key in path[:-1]:
+        parent = parent[key]
+    parent[path[-1]] = value
+    with pytest.raises(ValueError, match="wrong model type"):
+        decode_result(payload)
+
+
+def test_a_non_object_model_payload_is_rejected(payload: dict) -> None:
+    payload["analysis"]["models"]["payment"]["payload"] = [1]
+    with pytest.raises(ValueError, match="wrong model type"):
+        decode_result(payload)
+
+
+def test_model_reason_rejection_names_the_problem(payload: dict) -> None:
+    payload["analysis"]["models"]["payment"]["reason_code"] = ""
+    with pytest.raises(ValueError, match="Invalid model reason"):
+        decode_result(payload)
+
+
+def test_compensation_rows_rejection_names_the_problem(payload: dict) -> None:
+    payload["analysis"]["models"]["compensation"]["payload"] = [1]
+    with pytest.raises(ValueError, match="Compensation rows must be objects"):
+        decode_result(payload)
+
+
+def test_sap_incomplete_payload_names_the_problem(payload: dict) -> None:
+    payload["analysis"]["models"]["sap"]["payload"] = {}
+    with pytest.raises(ValueError, match="SAP payload is incomplete"):
+        decode_result(payload)
+
+
+def test_ledger_overview_length_cap_is_exactly_one_hundred_thousand(payload: dict) -> None:
+    sap = payload["analysis"]["models"]["sap"]["payload"]
+    sap["ledger_overview"] = [{}] * 100000
+    with pytest.raises(ValueError, match="Expected object fields"):
+        decode_result(payload)
+
+
+def test_ledger_overview_rejects_more_than_one_hundred_thousand_rows(payload: dict) -> None:
+    sap = payload["analysis"]["models"]["sap"]["payload"]
+    sap["ledger_overview"] = [{}] * 100001
+    with pytest.raises(ValueError, match=r"^Invalid ledger overview$"):
+        decode_result(payload)
+
+
+def test_a_non_string_ledger_scope_part_is_rejected(payload: dict) -> None:
+    sap = payload["analysis"]["models"]["sap"]["payload"]
+    sap["ledger_overview"][0]["scope"][0] = 1
+    with pytest.raises(ValueError, match="Invalid ledger overview identity"):
+        decode_result(payload)
+
+
+def test_an_invalid_ledger_balance_is_rejected(payload: dict) -> None:
+    sap = payload["analysis"]["models"]["sap"]["payload"]
+    sap["ledger_overview"][0]["opening_balance"] = "not-money"
+    with pytest.raises(ValueError, match="canonical two-decimal string"):
+        decode_result(payload)
+
+
+def test_a_malformed_ledger_date_names_the_problem(payload: dict) -> None:
+    sap = payload["analysis"]["models"]["sap"]["payload"]
+    sap["ledger_overview"][0]["opening_date"] = "01/02/2024"
+    with pytest.raises(ValueError, match="Invalid ledger observation date"):
+        decode_result(payload)
+
+
+def test_an_invalid_analyses_frame_is_rejected(payload: dict) -> None:
+    sap = payload["analysis"]["models"]["sap"]["payload"]
+    sap["analyses"]["back_billing"] = "not a frame"
+    with pytest.raises(ValueError, match="SAP precomputed analyses are incomplete or invalid"):
+        decode_result(payload)
+
+
+def test_a_non_event_object_in_events_is_rejected(payload: dict) -> None:
+    sap = payload["analysis"]["models"]["sap"]["payload"]
+    sap["events"] = [{}]
+    sap["event_source_indexes"] = [[]]
+    with pytest.raises(ValueError, match="SAP event source membership disagrees"):
+        decode_result(payload)
+
+
+def test_a_non_object_position_event_row_is_rejected(payload: dict) -> None:
+    sap = payload["analysis"]["models"]["sap"]["payload"]
+    sap["position"]["events"] = [1]
+    with pytest.raises(ValueError, match="Invalid SAP position payload"):
+        decode_result(payload)
+
+
+def test_a_well_formed_position_event_row_is_accepted(payload: dict) -> None:
+    sap = payload["analysis"]["models"]["sap"]["payload"]
+    sap["position"]["events"] = [{}]
+    decode_result(payload)
+
+
 def test_legacy_without_date_context_requires_explicit_request(tmp_path: Path) -> None:
     destination = tmp_path / "legacy.json"
     destination.write_text('[{"Date":"31/01/2024","Amount (£)":100}]', encoding="utf-8")
