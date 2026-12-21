@@ -11,7 +11,7 @@ from edf_bill_fetcher.io.persistence.result_codec import (
     encode_result,
     migrate_legacy,
 )
-from edf_bill_fetcher.io.writers.rebilling_ledger import write_ledger_sheets
+from edf_bill_fetcher.io.writers.rebilling_ledger import reference_sheet, write_ledger_sheets
 from edf_bill_fetcher.models.events import SapBackBillingEvent
 from edf_bill_fetcher.models.report_view import RenderSelection, build_report_view
 from edf_bill_fetcher.models.snapshot_adapter import to_snapshot_json
@@ -360,6 +360,26 @@ def test_unreadable_component_amount_stays_blank_in_the_workbook():
     write_ledger_sheets(wb, build_report_view(accepted, RenderSelection(("xlsx",))), {})
     assert wb["Rebilling components"]["J5"].value is None
     assert str(accepted.summary.charges) == "100.00"
+
+
+def test_reference_sheet_sets_canonical_layout_properties():
+    wb = Workbook()
+    headers = ("Plain Column", "Source file", "Relations / decisions")
+    ws = reference_sheet(wb, "My Sheet", "A helpful note", headers)
+    assert ws["A1"].value == "MY SHEET"
+    assert ws["A2"].value == "A helpful note"
+    assert ws.row_dimensions[2].height == 65
+    assert [ws.cell(4, i + 1).value for i in range(len(headers))] == list(headers)
+    assert ws.row_dimensions[4].height == 36
+    assert ws.freeze_panes == "D5"
+    assert ws.print_title_rows == "$1:$4"
+    assert ws.sheet_properties.pageSetUpPr.fitToPage is True
+    assert ws.page_setup.orientation == "landscape"
+    assert str(ws.page_setup.paperSize) == ws.PAPERSIZE_A3
+    assert (ws.page_setup.fitToWidth, ws.page_setup.fitToHeight) == (1, 0)
+    assert ws.column_dimensions["A"].width == 23
+    assert ws.column_dimensions["B"].width == 42
+    assert ws.column_dimensions["C"].width == 42
 
 
 @pytest.mark.parametrize("day", ["20250301", "2025-W09-6", "2025-3-01"])

@@ -320,34 +320,41 @@ only_mutate = [
 # The test files that actually import these modules (direct grep over
 # tests/, not the full suite) -- keeps a mutation run to minutes rather
 # than the hours a 3000+ test full-suite rerun per mutant would take.
+#
+# Six of those test files build real PySide6 widgets (test_claim_ui.py,
+# test_evidence_review.py, test_interface_parity.py,
+# test_native_review_ui.py, test_qt_desktop.py, test_rebilling_ui.py).
+# mutmut re-runs this whole flat list for *every* mutant regardless of
+# which module it touches, and test_qt_desktop.py alone takes ~3
+# minutes on its own -- these six together are most of this list's
+# runtime, yet none of the 13 only_mutate modules above are imported by
+# them except application/review_session.py and io/persistence/*.py,
+# both of which 20+ of the remaining files already cover directly. They
+# are deliberately left out: measured, this cuts a full run from ~6m to
+# ~2m45s. If a future audit needs GUI-level coverage specifically for
+# review_session.py or persistence, add them back for that one run.
 pytest_add_cli_args_test_selection = [
     "tests/test_domain_boundaries.py",
     "tests/test_accepted_result_integrity.py",
     "tests/test_claim_input_boundaries.py",
     "tests/test_claim_outputs.py",
     "tests/test_claim_reconciliation.py",
-    "tests/test_claim_ui.py",
     "tests/test_cli_integrity_boundaries.py",
     "tests/test_compensation_report_section.py",
     "tests/test_compensation_sheet.py",
     "tests/test_dispatch_parity.py",
     "tests/test_evidence_bundle_contracts.py",
-    "tests/test_evidence_review.py",
     "tests/test_excel_review.py",
     "tests/test_extraction_recovery.py",
     "tests/test_financial_identity_boundaries.py",
     "tests/test_folder_recovery_boundaries.py",
-    "tests/test_interface_parity.py",
     "tests/test_io_cli_argv.py",
     "tests/test_native_review.py",
-    "tests/test_native_review_ui.py",
     "tests/test_ocr.py",
     "tests/test_output_usability.py",
     "tests/test_processors_compensation.py",
-    "tests/test_qt_desktop.py",
     "tests/test_quality_assessment.py",
     "tests/test_rebilling_ledger.py",
-    "tests/test_rebilling_ui.py",
     "tests/test_record_review_validation.py",
     "tests/test_report_publication_boundaries.py",
     "tests/test_result_snapshot.py",

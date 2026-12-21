@@ -66,6 +66,19 @@ semver-friendly.
     ambiguous rather than merged, for the Fuel Type fallback, or for a
     stale `Ledger Identity Basis` note being cleared when no longer
     warranted.
+  - `reference_sheet` (the shared reference-table layout helper behind
+    the rebilling ledger, components and claim reference sheets) had no
+    direct test at all for the worksheet properties it sets: the title
+    banner, note height, header row, freeze panes, print titles, page
+    setup (orientation, paper size, fit-to-page) and the detail-column
+    width rule.
+  - `build_ledger` had no coverage for a skipped, unrecognized entry
+    type incorrectly halting processing of every later record, for the
+    document sort order actually following account/fuel/meter/register
+    before invoice date, for the cutoff-date leap-year clamp only
+    applying in February, or for a comparison's `same_period` flag being
+    computed from the real period dates rather than silently defaulting
+    to a mismatch.
 
 ### Added
 

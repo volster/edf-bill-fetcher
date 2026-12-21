@@ -196,6 +196,62 @@ def test_no_inferred_first_demand_from_invoice_statement_or_reading_dates():
     )
 
 
+def test_cutoff_date_is_not_clamped_outside_february():
+    data = items()
+    p = position("b", first_demand_date="31/01/2024", source_digest=schedule_digest(data, [], "b"))
+    doc = next(doc for doc in ledger(data, positions=[p])["documents"] if doc["row_id"] == "b")
+    assert doc["cutoff_date"] == "2023-01-31"
+
+
+def test_an_unrecognized_entry_type_does_not_halt_processing_of_later_items():
+    data = items()
+    data.insert(
+        1,
+        {
+            "id": "skip",
+            "included": True,
+            "record": {**data[0]["record"], "Entry Type": "Payment", "Invoice #": "PAY-1"},
+        },
+    )
+    doc_ids = {doc["row_id"] for doc in ledger(data)["documents"]}
+    assert doc_ids == {"a", "b", "c"}
+
+
+def test_documents_sort_by_account_before_invoice_date():
+    data = items()[:2]
+    data[0]["record"]["Account"] = "999"
+    data[1]["record"]["Account"] = "111"
+    assert [doc["row_id"] for doc in ledger(data)["documents"]] == ["b", "a"]
+
+
+def test_documents_sort_by_fuel_before_invoice_date():
+    data = items()[:2]
+    data[0]["record"]["Fuel"] = "Gas"
+    data[1]["record"]["Fuel"] = "Electricity"
+    assert [doc["row_id"] for doc in ledger(data)["documents"]] == ["b", "a"]
+
+
+def test_documents_sort_by_meter_before_invoice_date():
+    data = items()[:2]
+    data[0]["record"]["Meter"] = "M9"
+    data[1]["record"]["Meter"] = "M1"
+    assert [doc["row_id"] for doc in ledger(data)["documents"]] == ["b", "a"]
+
+
+def test_documents_sort_by_register_before_invoice_date():
+    data = items()[:2]
+    data[0]["record"]["Register"] = "R9"
+    data[1]["record"]["Register"] = "R1"
+    assert [doc["row_id"] for doc in ledger(data)["documents"]] == ["b", "a"]
+
+
+def test_same_period_links_are_detected_when_periods_genuinely_match():
+    data = items()
+    model = ledger(data, [decision()])
+    link = next(c for c in model["comparisons"] if c["older"] == "a" and c["newer"] == "b")
+    assert link["same_period"] is True
+
+
 @pytest.mark.parametrize(
     ("field", "value"),
     [

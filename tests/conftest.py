@@ -46,6 +46,34 @@ def forbid_unmocked_dialogs(monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setattr(QMessageBox, name, unexpected)
 
 
+@pytest.fixture(autouse=True)
+def fast_extraction_readiness(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Skip the real capability probe's subprocess calls; it costs ~2-4s per
+    ``EvidenceWindow()`` construction (two ``tesseract`` subprocess calls),
+    which otherwise dominates every GUI test's setup time for no benefit --
+    tests that need a specific capability unavailable already force it via
+    ``unavailable()`` or their own ``check_capabilities`` monkeypatch, both of
+    which still work layered on top of this.
+    """
+    from edf_bill_fetcher.helpers.capabilities import Capability
+    from edf_bill_fetcher.ui import qt_readiness
+
+    def instant_capabilities() -> tuple[Capability, ...]:
+        return tuple(
+            Capability(key, title, True, "Available")
+            for key, title in (
+                ("pdf", "Text PDFs and page previews"),
+                ("excel", "Excel workbooks"),
+                ("qt", "Desktop interface"),
+                ("pst", "Outlook PST / OST archives"),
+                ("msg", "Outlook MSG email files"),
+                ("ocr", "Scanned PDFs and image pages"),
+            )
+        )
+
+    monkeypatch.setattr(qt_readiness, "check_capabilities", instant_capabilities)
+
+
 def _save_eml(tmp_path: Path, name: str, msg: EmailMessage) -> Path:
     """Serialize a synthetic EmailMessage to an .eml file under tmp_path."""
     path = tmp_path / name
