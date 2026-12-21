@@ -131,6 +131,59 @@ def reconcile(items, ledger, groups, separations=()):
     return build_reconciliation(items, ledger, state)
 
 
+def test_group_digest_ignores_a_merely_suggested_revision_link():
+    items, ledger_with_link = evidence()
+    ledger_without_link = copy.deepcopy(ledger_with_link)
+    next(d for d in ledger_without_link["documents"] if d["row_id"] == "b")["incoming"] = []
+    g = group(items, ledger_with_link)
+    assert group_digest(items, ledger_with_link, g) == group_digest(items, ledger_without_link, g)
+
+
+def test_group_digest_is_sensitive_to_a_members_position_content():
+    items, _ = evidence()
+    ledger_a = make_ledger(items)
+    positions_b = [
+        {
+            "row_id": key,
+            "source_digest": schedule_digest(items, [], key),
+            "status": "challenged",
+            "challenged_amount": "300.00",
+            "proposed_reduction": "300.00",
+            "first_demand_date": None,
+            "basis": "Full challenge pending the earlier billing history",
+            "edf_request": "Earliest demand and allocation of extra charges",
+        }
+        for key in ("a", "b")
+    ]
+    ledger_b = build_ledger(items, build_revisions(items), positions_b)
+    g = group(items, ledger_a)
+    assert group_digest(items, ledger_a, g) != group_digest(items, ledger_b, g)
+
+
+def test_group_digest_tolerates_a_credit_row_id_absent_from_the_ledger_documents():
+    items, _ = evidence()
+    ledger = make_ledger(items[:2])
+    g = group(items, ledger, credits=[credit("50.00")])
+    group_digest(items, ledger, g)
+
+
+def test_group_digest_is_sensitive_to_a_members_needs_review_flag():
+    items, ledger_false = evidence()
+    ledger_true = copy.deepcopy(ledger_false)
+    next(d for d in ledger_true["documents"] if d["row_id"] == "a")["needs_review"] = True
+    g = group(items, ledger_false)
+    assert group_digest(items, ledger_false, g) != group_digest(items, ledger_true, g)
+
+
+def test_group_digest_defaults_a_missing_needs_review_key_to_false():
+    items, ledger_explicit = evidence()
+    next(d for d in ledger_explicit["documents"] if d["row_id"] == "a")["needs_review"] = False
+    ledger_missing = copy.deepcopy(ledger_explicit)
+    del next(d for d in ledger_missing["documents"] if d["row_id"] == "a")["needs_review"]
+    g = group(items, ledger_explicit)
+    assert group_digest(items, ledger_explicit, g) == group_digest(items, ledger_missing, g)
+
+
 def test_replacement_history_is_consolidated_once_without_deducting_cancellation_twice():
     items, ledger = evidence()
     original = copy.deepcopy(items)

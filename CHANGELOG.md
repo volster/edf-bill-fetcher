@@ -134,6 +134,13 @@ semver-friendly.
     that references it, and a reconciliation detail on the "edf" side
     referencing the contracts table using the wrong row count to bound
     its index.
+  - `group_digest` (the claim-group staleness fingerprint) had no
+    coverage at all: a merely *suggested* revision link wrongly
+    affecting the digest, the digest being insensitive to a member's
+    actual dispute position or `needs_review` flag, a missing
+    `needs_review` key not defaulting to `False`, and a credit
+    referencing a row absent from the ledger's documents crashing
+    instead of being tolerated.
 
 ### Changed
 
