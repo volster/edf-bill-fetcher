@@ -333,9 +333,17 @@ only_mutate = [
 # are deliberately left out: measured, this cuts a full run from ~6m to
 # ~2m45s. If a future audit needs GUI-level coverage specifically for
 # review_session.py or persistence, add them back for that one run.
+#
+# The grep that built this list only caught a top-of-file `from X import
+# Y`; it missed seven non-GUI files that reach a mutated module through a
+# local import inside a test function, or (test_web.py) through the
+# FastAPI app rather than importing the module by name. Money, financial,
+# compensation and preparation mutants were running with none of their
+# real tests in the pool as a result. Added below; ~40s for all seven.
 pytest_add_cli_args_test_selection = [
     "tests/test_domain_boundaries.py",
     "tests/test_accepted_result_integrity.py",
+    "tests/test_additional_layout_regressions.py",
     "tests/test_claim_input_boundaries.py",
     "tests/test_claim_outputs.py",
     "tests/test_claim_reconciliation.py",
@@ -343,15 +351,18 @@ pytest_add_cli_args_test_selection = [
     "tests/test_compensation_report_section.py",
     "tests/test_compensation_sheet.py",
     "tests/test_dispatch_parity.py",
+    "tests/test_dispute_series_pipeline.py",
     "tests/test_evidence_bundle_contracts.py",
     "tests/test_excel_review.py",
     "tests/test_extraction_recovery.py",
     "tests/test_financial_identity_boundaries.py",
     "tests/test_folder_recovery_boundaries.py",
     "tests/test_io_cli_argv.py",
+    "tests/test_money_properties.py",
     "tests/test_native_review.py",
     "tests/test_ocr.py",
     "tests/test_output_usability.py",
+    "tests/test_processors_analysis_branches.py",
     "tests/test_processors_compensation.py",
     "tests/test_quality_assessment.py",
     "tests/test_rebilling_ledger.py",
@@ -366,7 +377,10 @@ pytest_add_cli_args_test_selection = [
     "tests/test_review_session_boundaries.py",
     "tests/test_run_boundaries.py",
     "tests/test_run_output_regressions.py",
+    "tests/test_save_dups_toggle.py",
     "tests/test_saved_result_rendering.py",
     "tests/test_saved_result_validation.py",
     "tests/test_source_link_integrity.py",
+    "tests/test_verified_layout_regressions.py",
+    "tests/test_web.py",
 ]

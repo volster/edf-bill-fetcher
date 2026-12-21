@@ -79,6 +79,37 @@ semver-friendly.
     applying in February, or for a comparison's `same_period` flag being
     computed from the real period dates rather than silently defaulting
     to a mismatch.
+  - `validate_schedule` had no coverage for the 100000-decision length
+    cap, for a schedule referencing a row id that matches no record at
+    all (as opposed to a non-bill record) or an unhashable row id, for
+    the same bill being scheduled twice, for the exact 4000-character
+    explanation-length boundary, for a present challenged amount with a
+    blank proposed reduction being left as blank rather than normalized,
+    for the £0 and £1,000,000,000,000 amount boundaries, for year-2
+    first-demand dates, or for several rejection messages actually
+    naming the problem rather than any `ValueError`.
+  - `analysis_frame` had no coverage at all in the mutation-testing
+    pool: the test files that exercise it were missing from mutmut's
+    test selection (see Changed, below). Once restored, its remaining
+    gaps were the default `analysis_min` of zero when no config is
+    given, a non-bill row's unparseable date never producing the
+    "unparseable dates" warning, a bill's merely *missing* date or
+    period start not producing that warning either, the 365-versus-366
+    day late-exemption boundary, a charge exactly at `analysis_min`
+    being kept, and the returned frame never exposing a raw `index`
+    column or losing its original row order among same-day entries.
+
+### Changed
+
+- Six more test files -- the ones that actually cover
+  `edf_bill_fetcher/domain/money.py`,
+  `edf_bill_fetcher/processors/financial.py`,
+  `edf_bill_fetcher/processors/compensation.py` and
+  `edf_bill_fetcher/processors/preparation.py` through a local import
+  inside a test function, or (`tests/test_web.py`) through the FastAPI
+  app rather than importing the module by name -- were missing from
+  mutmut's `pytest_add_cli_args_test_selection`, so those four modules'
+  mutants were being tested against none of their real tests. Added.
 
 ### Added
 

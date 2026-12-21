@@ -6,6 +6,8 @@ RECONCILIATION MISMATCH guard paths, payment-period-charge fallback,
 tariff empty-after-dropna, and the disclosed/reversal/reading helpers.
 """
 
+import warnings
+
 import pandas as pd
 import pytest
 
@@ -17,6 +19,21 @@ from edf_bill_fetcher.processors.analysis import (
     _reversal_match,
     compute_dispute_flags,
 )
+from edf_bill_fetcher.processors.preparation import analysis_frame
+
+
+def _bill(**overrides):
+    return {
+        "Account": "000123",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Entry Type": "New Bill",
+        "Date": "02/02/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Period Charge (£)": 100,
+        **overrides,
+    }
 
 
 def _df(rows, extra_cols=None):
@@ -368,3 +385,61 @@ class TestReadingTypeToAem:
         assert _reading_type_to_aem("Estimated") == "E"
         assert _reading_type_to_aem("Smart") == "A"
         assert _reading_type_to_aem("Unknown") == "U"
+
+
+class TestAnalysisFrameFiltering:
+    """analysis_frame -- the analysis_min threshold, the unparseable-date
+    warning guard, the 365-day late exemption, and the stable, index-dropping
+    sort of the returned frame."""
+
+    def test_default_minimum_is_zero_without_a_config(self):
+        df = pd.DataFrame([_bill(**{"Period Charge (£)": 0})])
+        prepared = analysis_frame(df)
+        assert len(prepared) == 1
+
+    def test_a_non_bill_row_with_an_unparseable_date_never_warns(self):
+        df = pd.DataFrame([_bill(**{"Entry Type": "Payment", "Date": "garbage"})])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            analysis_frame(df)
+
+    def test_a_bill_with_a_merely_missing_date_does_not_warn(self):
+        df = pd.DataFrame([_bill(**{"Date": "N/A"})])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            analysis_frame(df)
+
+    def test_a_bill_with_a_merely_missing_period_from_does_not_warn(self):
+        df = pd.DataFrame([_bill(**{"Period From": "N/A"})])
+        with warnings.catch_warnings():
+            warnings.simplefilter("error")
+            analysis_frame(df)
+
+    def test_exactly_365_days_after_the_period_start_is_not_yet_late(self):
+        df = pd.DataFrame(
+            [_bill(**{"Date": "31/12/2024", "Period Charge (£)": 0})]
+        )
+        prepared = analysis_frame(df, {"analysis_min": 500})
+        assert len(prepared) == 0
+
+    def test_366_days_after_the_period_start_is_late(self):
+        df = pd.DataFrame(
+            [_bill(**{"Date": "01/01/2025", "Period Charge (£)": 0})]
+        )
+        prepared = analysis_frame(df, {"analysis_min": 500})
+        assert len(prepared) == 1
+
+    def test_a_charge_exactly_at_the_minimum_is_kept(self):
+        df = pd.DataFrame([_bill(**{"Period Charge (£)": 500})])
+        prepared = analysis_frame(df, {"analysis_min": 500})
+        assert len(prepared) == 1
+
+    def test_the_returned_frame_never_exposes_a_raw_index_column(self):
+        df = pd.DataFrame([_bill(), _bill(**{"Invoice #": "INV-2"})])
+        prepared = analysis_frame(df)
+        assert "index" not in prepared.columns
+
+    def test_rows_sharing_a_date_keep_their_original_relative_order(self):
+        rows = [_bill(**{"Invoice #": f"INV-{i}"}) for i in range(20)]
+        prepared = analysis_frame(pd.DataFrame(rows))
+        assert prepared["Invoice #"].tolist() == [f"INV-{i}" for i in range(20)]

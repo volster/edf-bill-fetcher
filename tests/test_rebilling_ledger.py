@@ -253,27 +253,141 @@ def test_same_period_links_are_detected_when_periods_genuinely_match():
 
 
 @pytest.mark.parametrize(
-    ("field", "value"),
+    ("field", "value", "message"),
     [
-        ("status", "agreed write-off"),
-        ("basis", " "),
-        ("basis", 123),
-        ("edf_request", "x" * 4001),
-        ("challenged_amount", -1),
-        ("challenged_amount", True),
-        ("challenged_amount", "nan"),
-        ("challenged_amount", "1.001"),
-        ("challenged_amount", "1000000000001"),
-        ("proposed_reduction", "151"),
-        ("first_demand_date", "31/02/2024"),
-        ("first_demand_date", "last July"),
-        ("source_digest", "changed"),
-        ("row_id", "c"),
+        ("status", "agreed write-off", "Invalid dispute position status"),
+        ("basis", " ", "Explain the evidence and scope of this dispute decision"),
+        ("basis", 123, "Dispute explanations must be text of at most 4000 characters"),
+        (
+            "edf_request",
+            "x" * 4001,
+            "Dispute explanations must be text of at most 4000 characters",
+        ),
+        (
+            "challenged_amount",
+            -1,
+            "Dispute amounts must be non-negative money with at most two decimal places",
+        ),
+        (
+            "challenged_amount",
+            True,
+            "Dispute amounts must be non-negative money with at most two decimal places",
+        ),
+        (
+            "challenged_amount",
+            "nan",
+            "Dispute amounts must be non-negative money with at most two decimal places",
+        ),
+        (
+            "challenged_amount",
+            "1.001",
+            "Dispute amounts must be non-negative money with at most two decimal places",
+        ),
+        (
+            "challenged_amount",
+            "1000000000001",
+            "Dispute amounts must be non-negative money with at most two decimal places",
+        ),
+        (
+            "proposed_reduction",
+            "151",
+            "Proposed reduction needs a challenged amount and cannot exceed it",
+        ),
+        (
+            "first_demand_date",
+            "31/02/2024",
+            "First demand date must be DD/MM/YYYY or YYYY-MM-DD",
+        ),
+        (
+            "first_demand_date",
+            "last July",
+            "First demand date must be DD/MM/YYYY or YYYY-MM-DD",
+        ),
+        ("source_digest", "changed", "Invalid dispute position evidence digest"),
+        (
+            "row_id",
+            "c",
+            "Schedule must reference a unique bill, not a payment or credit",
+        ),
     ],
 )
-def test_invalid_positions_fail_before_any_export(field, value):
-    with pytest.raises(ValueError):
+def test_invalid_positions_fail_before_any_export(field, value, message):
+    with pytest.raises(ValueError, match=message):
         validate_schedule(items(), [position("b", **{field: value})])
+
+
+def test_schedule_rejects_a_row_id_that_matches_no_record():
+    with pytest.raises(
+        ValueError, match="Schedule must reference a unique bill, not a payment or credit"
+    ):
+        validate_schedule(items(), [position("no-such-row")])
+
+
+def test_schedule_rejects_an_unhashable_row_id():
+    with pytest.raises(
+        ValueError, match="Schedule must reference a unique bill, not a payment or credit"
+    ):
+        validate_schedule(items(), [position([])])
+
+
+def test_schedule_rejects_the_same_bill_referenced_twice():
+    with pytest.raises(
+        ValueError, match="Schedule must reference a unique bill, not a payment or credit"
+    ):
+        validate_schedule(items(), [position("b"), position("b")])
+
+
+def test_schedule_accepts_basis_and_edf_request_at_exactly_the_length_limit():
+    positions = validate_schedule(
+        items(), [position("b", basis="x" * 4000, edf_request="y" * 4000)]
+    )
+    assert positions[0]["basis"] == "x" * 4000
+    assert positions[0]["edf_request"] == "y" * 4000
+
+
+def test_schedule_treats_an_absent_challenged_amount_and_reduction_as_both_blank():
+    positions = validate_schedule(
+        items(), [position("b", challenged_amount=None, proposed_reduction="")]
+    )
+    assert positions[0]["challenged_amount"] is None
+    assert positions[0]["proposed_reduction"] is None
+
+
+def test_schedule_accepts_a_zero_challenged_amount_and_reduction():
+    positions = validate_schedule(
+        items(), [position("b", challenged_amount=0, proposed_reduction=0)]
+    )
+    assert positions[0]["challenged_amount"] == "0.00"
+    assert positions[0]["proposed_reduction"] == "0.00"
+
+
+def test_schedule_accepts_a_challenged_amount_at_the_upper_bound():
+    positions = validate_schedule(
+        items(),
+        [
+            position(
+                "b",
+                challenged_amount="1000000000000",
+                proposed_reduction="1000000000000",
+            )
+        ],
+    )
+    assert positions[0]["challenged_amount"] == "1000000000000.00"
+
+
+def test_schedule_accepts_a_first_demand_date_in_year_two():
+    positions = validate_schedule(items(), [position("b", first_demand_date="0002-01-15")])
+    assert positions[0]["first_demand_date"] == "0002-01-15"
+
+
+def test_schedule_length_cap_is_exactly_one_hundred_thousand():
+    with pytest.raises(ValueError, match="Invalid dispute schedule fields"):
+        validate_schedule(items(), [{}] * 100000)
+
+
+def test_schedule_rejects_more_than_one_hundred_thousand_decisions():
+    with pytest.raises(ValueError, match=r"^Invalid dispute schedule$"):
+        validate_schedule(items(), [{}] * 100001)
 
 
 def test_net_credit_does_not_cap_a_positive_replacement_component_claim_and_no_totals_are_inferred():
