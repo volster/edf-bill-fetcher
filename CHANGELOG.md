@@ -141,6 +141,14 @@ semver-friendly.
     `needs_review` key not defaulting to `False`, and a credit
     referencing a row absent from the ledger's documents crashing
     instead of being tolerated.
+  - `corrected_record` had gaps around a shallow instead of deep copy
+    of the supplied changes leaking a later mutation back into the
+    result, a derived transaction amount being wrongly recomputed or
+    crashing when only the charge changed, the "every tracked field
+    changed" check being inverted, reading the wrong field for a
+    Balance-role amount, an off-by-one on the zero-amount boundary for
+    payments/credits/refunds, and a newly contradictory period not
+    being rejected when the user edits both of its endpoints at once.
 
 ### Changed
 

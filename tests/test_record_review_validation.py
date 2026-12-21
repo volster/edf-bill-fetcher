@@ -169,6 +169,91 @@ def test_malformed_existing_period_can_be_repaired_one_endpoint_at_a_time():
     assert original["Period From"] == "unreadable"
 
 
+def test_changes_argument_is_never_aliased_into_the_result():
+    original = {"Entry Type": "New Bill"}
+    changes = {"Notes": {"nested": [1]}}
+    corrected = corrected_record(original, changes)
+    changes["Notes"]["nested"].append(2)
+    assert corrected["Notes"]["nested"] == [1]
+
+
+def test_a_present_transaction_is_untouched_when_only_the_charge_is_missing():
+    original = {
+        "Entry Type": "New Bill",
+        "Period Charge (£)": None,
+        "Transaction Amount (£)": 50,
+    }
+    corrected = corrected_record(original, {"Period Charge (£)": 75})
+    assert corrected["Transaction Amount (£)"] == 50
+
+
+def test_a_null_charge_correction_clears_the_payment_transaction_without_crashing():
+    original = {
+        "Entry Type": "Payment",
+        "Period Charge (£)": 100,
+        "Transaction Amount (£)": -100,
+    }
+    corrected = corrected_record(original, {"Period Charge (£)": None})
+    assert corrected["Transaction Amount (£)"] is None
+
+
+def test_review_explicit_amounts_is_set_when_every_tracked_field_changes():
+    original = {"Entry Type": "New Bill", "Amount Kind": "Transaction"}
+    corrected = corrected_record(
+        original,
+        {
+            "Balance (£)": 10,
+            "Period Charge (£)": 20,
+            "Transaction Amount (£)": 20,
+            "Amount Kind": "Transaction",
+            "Entry Type": "New Bill",
+        },
+    )
+    assert corrected.get("Review Explicit Amounts") is True
+
+
+def test_a_balance_role_reads_the_balance_field_not_the_transaction_field():
+    original = {
+        "Entry Type": "New Bill",
+        "Amount Kind": "Balance",
+        "Balance (£)": 999,
+        "Transaction Amount (£)": 1,
+    }
+    corrected = corrected_record(original, {"Balance (£)": 999})
+    assert corrected["Amount (£)"] == 999
+
+
+def test_a_zero_transaction_amount_is_valid_for_payments_and_credits():
+    original = {"Entry Type": "Payment", "Transaction Amount (£)": -1}
+    corrected = corrected_record(original, {"Transaction Amount (£)": 0})
+    assert corrected["Transaction Amount (£)"] == 0
+
+
+def test_a_zero_transaction_amount_is_valid_for_a_refund():
+    original = {"Entry Type": "Refund", "Transaction Amount (£)": -1}
+    corrected = corrected_record(original, {"Transaction Amount (£)": 0})
+    assert corrected["Transaction Amount (£)"] == 0
+
+
+# A mutmut survivor swaps the `continue` after a caught ValueError (malformed
+# existing date) for `break`. Both loop iterations re-parse the same static
+# "Period From"/"Period To" values and reach the identical outcome (raise the
+# same exception, or not), so which one a caught parse failure skips to is
+# unobservable; this is an equivalent mutant, not a real gap.
+
+
+def test_changing_both_period_endpoints_to_a_contradiction_is_rejected():
+    original = {"Period From": "01/01/2024", "Period To": "31/01/2024"}
+    with pytest.raises(ValueError, match="Period From must not be later than Period To"):
+        corrected_record(original, {"Period From": "01/03/2024", "Period To": "01/02/2024"})
+
+
+def test_a_period_from_equal_to_period_to_is_not_rejected():
+    original = {"Period From": "01/01/2024", "Period To": "01/01/2024"}
+    corrected = corrected_record(original, {"Period From": "01/01/2024"})
+    assert corrected["Period From"] == "01/01/2024"
+
+
 @pytest.mark.parametrize(
     ("target", "field", "value", "message"),
     [
