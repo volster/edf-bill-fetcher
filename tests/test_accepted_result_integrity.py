@@ -83,6 +83,12 @@ def corrupt(payload, path, value):
         (("documents", 0, "components"), {}, "rebilling components"),
         (("documents", 0, "components", 0, "units"), True, "component quantity"),
         (("documents", 0, "components", 0, "rate"), "100", "component quantity"),
+        (("documents", 0, "components", 0, "period_from"), "not-a-date", "rebilling date"),
+        (("documents", 0, "components", 0, "period_to"), "not-a-date", "rebilling date"),
+        (("documents", 0, "components", 0, "amount"), "abc", "canonical two-decimal"),
+        (("comparisons", 0, "components", 0, "period_from"), "not-a-date", "rebilling date"),
+        (("comparisons", 0, "components", 0, "period_to"), "not-a-date", "rebilling date"),
+        (("comparisons", 0, "components", 0, "charge_difference"), None, "canonical two-decimal"),
         (("documents", 0, "components", 0, "kind"), "invented", "component kind"),
         (("documents", 0, "components", 0, "kind"), [], "component kind"),
         (("documents", 0, "incoming"), {}, "rebilling relationships"),
@@ -107,6 +113,23 @@ def test_corrupt_accepted_ledger_is_rejected_without_mutation(
     with pytest.raises(ValueError, match=message):
         decode_result(payload)
     assert payload == before
+
+
+def test_unallocated_comparison_components_may_leave_amounts_unavailable(accepted_models):
+    payload = copy.deepcopy(accepted_models)
+    model = payload["analysis"]["models"]["sap"]["payload"]["rebilling_ledger"]
+    component = model["comparisons"][0]["components"][0]
+    component["status"] = "unallocated"
+    component["charge_difference"] = None
+    decode_result(payload)
+
+
+def test_duplicate_comparison_pairs_are_rejected(accepted_models):
+    payload = copy.deepcopy(accepted_models)
+    model = payload["analysis"]["models"]["sap"]["payload"]["rebilling_ledger"]
+    model["comparisons"].append(copy.deepcopy(model["comparisons"][0]))
+    with pytest.raises(ValueError, match="Invalid rebilling comparison"):
+        decode_result(payload)
 
 
 @pytest.mark.parametrize(

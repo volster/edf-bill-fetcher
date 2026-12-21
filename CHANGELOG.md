@@ -48,6 +48,11 @@ semver-friendly.
     the extracted units/rate/amount/detail fields, the energy line's
     lookback period, and the cancellation/discount credit amounts
     staying at exactly zero rather than silently becoming 1.
+  - `_validate_ledger` (saved-result decode validation) had no coverage
+    for its per-component date/amount validation actually running rather
+    than being silently skipped, for duplicate comparison pairs being
+    rejected, or for the matched/unallocated validator selection that
+    decides whether a missing comparison amount is acceptable.
 
 ### Added
 
