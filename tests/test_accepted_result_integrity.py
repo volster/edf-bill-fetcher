@@ -433,6 +433,141 @@ def test_unreadable_component_amount_stays_blank_in_the_workbook():
     assert str(accepted.summary.charges) == "100.00"
 
 
+def test_every_reference_sheet_keeps_its_own_notice_text():
+    accepted = snapshot([bill(), bill(**{"Invoice #": "REPLACEMENT", "Date": "02/02/2024"})])
+    wb = Workbook()
+    write_ledger_sheets(wb, build_report_view(accepted, RenderSelection(("xlsx",))), {})
+    for title in ("Rebilling ledger", "Rebilling components", "Rebilling comparisons"):
+        assert wb[title]["A2"].value
+
+
+def test_ledger_row_reads_every_display_field_from_its_own_key():
+    accepted = snapshot(
+        [
+            bill(
+                **{
+                    "Invoice #": "INV-FIELDS",
+                    "Entry Type": "New Bill",
+                    "Closing Reading Type": "Actual",
+                    "Register Reading (kWh)": 4321,
+                    "Units (kWh)": 555,
+                    "Period Charge (£)": 111,
+                    "Transaction Amount (£)": 111,
+                    "Gross Electricity Charges (£)": 222,
+                    "Balance (£)": 333,
+                    "Attachment Name": "doc-fields.pdf",
+                    "Page From": 3,
+                    "Page To": 5,
+                    "Sub Periods": "01/01/2024|31/01/2024|100|20|20;01/02/2024|28/02/2024|50|10|5",
+                    "Source ID": "fields-source",
+                }
+            )
+        ]
+    )
+    links = {"fields-source": "https://example.com/doc"}
+    wb = Workbook()
+    write_ledger_sheets(wb, build_report_view(accepted, RenderSelection(("xlsx",))), links)
+
+    ws = wb["Rebilling ledger"]
+    row = next(iter(ws.iter_rows(min_row=5, values_only=True)))
+    assert row[0] == "INV-FIELDS"
+    assert row[4] == "New Bill"
+    assert row[8] == "Actual"
+    assert row[9] == 4321
+    assert row[10] == 555
+    assert row[11] == 111
+    assert row[12] == 111
+    assert row[13] == 222
+    assert row[14] == 333
+    assert row[17] == "doc-fields.pdf"
+    assert row[18] == "3–5"
+    assert ws.cell(row=5, column=1).alignment.wrap_text is True
+    assert ws.cell(row=5, column=1).alignment.vertical == "top"
+    assert ws.cell(row=5, column=12).number_format == "£#,##0.00;[Red]-£#,##0.00"
+    assert ws.cell(row=5, column=15).number_format == "£#,##0.00;[Red]-£#,##0.00"
+    assert ws.cell(row=5, column=16).number_format != "£#,##0.00;[Red]-£#,##0.00"
+    assert ws.row_dimensions[5].height == 65
+    assert ws.auto_filter.ref == "A4:T5"
+    assert ws.column_dimensions["T"].hidden is True
+
+    parts = wb["Rebilling components"]
+    rows = list(parts.iter_rows(min_row=5, max_row=6, values_only=True))
+    assert rows[0][11] == "doc-fields.pdf"
+    assert rows[0][12] == "3–5"
+    assert rows[1][5] == "2024-02-01"
+    assert isinstance(parts.cell(row=5, column=8).value, float)
+    assert isinstance(parts.cell(row=5, column=9).value, float)
+    assert parts.cell(row=5, column=10).number_format == "£#,##0.00;[Red]-£#,##0.00"
+    assert parts.cell(row=5, column=11).number_format != "£#,##0.00;[Red]-£#,##0.00"
+    assert parts.cell(row=5, column=1).alignment.wrap_text is True
+    assert parts.cell(row=5, column=12).hyperlink is not None
+    assert parts.auto_filter.ref == "A4:N6"
+    assert parts.column_dimensions["N"].hidden is True
+
+
+def test_a_reading_falls_back_to_the_raw_reading_when_closing_type_is_absent():
+    accepted = snapshot([bill(**{"Reading": "Estimated"})])
+    wb = Workbook()
+    write_ledger_sheets(wb, build_report_view(accepted, RenderSelection(("xlsx",))), {})
+    row = next(iter(wb["Rebilling ledger"].iter_rows(min_row=5, values_only=True)))
+    assert row[8] == "Estimated"
+
+
+def test_comparison_rows_start_at_row_five_with_columns_aligned():
+    accepted = snapshot(
+        [
+            bill(
+                **{
+                    "Invoice #": "OLD",
+                    "Date": "01/02/2024",
+                    "Source ID": "src-a",
+                    "Attachment Name": "a.pdf",
+                }
+            ),
+            bill(
+                **{
+                    "Invoice #": "REPLACEMENT",
+                    "Date": "02/02/2024",
+                    "Period Charge (£)": 120,
+                    "Transaction Amount (£)": 120,
+                    "Balance (£)": 270,
+                    "Source ID": "src-b",
+                    "Attachment Name": "b.pdf",
+                }
+            ),
+        ]
+    )
+    links = {"src-a": "https://a.example/doc", "src-b": "https://b.example/doc"}
+    view = build_report_view(accepted, RenderSelection(("xlsx",)))
+    model = view.rebilling_ledger
+    link = model["comparisons"][0]
+    wb = Workbook()
+    write_ledger_sheets(wb, view, links)
+    comparisons = wb["Rebilling comparisons"]
+    assert comparisons.cell(row=5, column=1).value
+    assert comparisons.cell(row=5, column=5).value == "a.pdf"
+    assert comparisons.cell(row=5, column=6).value == "b.pdf"
+    assert comparisons.cell(row=5, column=7).value == link["older"]
+    assert comparisons.cell(row=5, column=8).value == link["newer"]
+    assert comparisons.cell(row=5, column=5).hyperlink is not None
+    assert comparisons.cell(row=5, column=6).hyperlink is not None
+    assert comparisons.cell(row=5, column=1).alignment.wrap_text is True
+    assert comparisons.row_dimensions[5].height == 100
+    assert comparisons.column_dimensions["A"].width == 65
+    assert comparisons.column_dimensions["G"].hidden is True
+    assert comparisons.column_dimensions["G"].max == 8
+    assert comparisons.auto_filter.ref == "A4:H5"
+
+
+# mutmut survivors swap `zip(model["comparisons"], comparison_table(model)[1:],
+# strict=True)`'s strict argument for False/None/omitted. write_ledger_sheets
+# always calls comparison_table(model) without a suggestion_limit, and in that
+# case comparison_table returns exactly one row per entry in model["comparisons"]
+# plus its own header row, so the two zipped sequences are always equal length
+# here; strict=True can never actually diverge from strict=False. Equivalent
+# mutants, not real gaps.
+
+
 def test_reference_sheet_sets_canonical_layout_properties():
     wb = Workbook()
     headers = ("Plain Column", "Source file", "Relations / decisions")

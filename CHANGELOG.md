@@ -153,6 +153,12 @@ semver-friendly.
     instead of semicolons, a malformed sub-period wrongly stopping all
     later ones from being read, and a rebilling-component's period,
     units, rate and detail each being read from the wrong field.
+  - `write_ledger_sheets` had further gaps, on top of an earlier pass,
+    around most of its document, component and comparison fields each
+    being read from the wrong key, the "Closing Reading Type"/"Reading"
+    fallback, cell alignment and number formats, row heights, column
+    widths and hidden/filtered ranges on all three sheets, and the
+    component and comparison row/column counters.
 
 ### Changed
 
