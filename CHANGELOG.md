@@ -36,6 +36,12 @@ semver-friendly.
     human-confirmed figure, the Payment/Refund/Ongoing Balance transaction
     sign/amount inference chains, the Unit Rate "Extracted" fallback, and
     that it deep-copies its input rather than aliasing it.
+  - `_same_event` (duplicate-detection) had no isolated coverage for its
+    individual matching paths: a shared transaction ID, a shared source
+    row/page occurrence, the cross-source "same New Bill" match and its
+    required-complete-period/different-source conditions, and the
+    New Bill same-invoice shortcut incorrectly firing for different
+    invoice numbers.
 
 ### Added
 

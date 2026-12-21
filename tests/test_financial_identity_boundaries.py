@@ -11,6 +11,7 @@ from edf_bill_fetcher.processors.posting_identity import link_posting_sequences
 from edf_bill_fetcher.processors.preparation import (
     _link_account_history_formats,
     _link_statement_observations,
+    _same_event,
     money,
     normalize_record,
     prepare_evidence,
@@ -336,6 +337,161 @@ def test_missing_identity_fields_default_to_empty_string_not_none():
     assert normalized["Meter"] == ""
     assert normalized["Register"] == ""
     assert normalized["Fuel"] == ""
+
+
+def test_different_dates_prevent_a_match_even_with_a_shared_transaction_id():
+    base = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Period From": "01/01/2024", "Period To": "31/01/2024",
+        "Balance (£)": 100, "Transaction Amount (£)": -50, "Transaction ID": "TXN-1",
+    }
+    a = {**base, "Date": "01/02/2024"}
+    b = {**base, "Date": "02/02/2024"}
+    assert _same_event(a, b) is False
+
+
+def test_a_record_with_no_period_data_does_not_match_one_that_has_it():
+    base = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Date": "01/02/2024",
+        "Balance (£)": 100, "Transaction Amount (£)": -50, "Transaction ID": "TXN-1",
+    }
+    a = {**base, "Period From": "01/01/2024", "Period To": "31/01/2024"}
+    b = dict(base)
+    assert _same_event(a, b) is False
+
+
+def test_a_record_with_no_period_data_does_not_match_one_that_has_it_reversed():
+    base = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Date": "01/02/2024",
+        "Balance (£)": 100, "Transaction Amount (£)": -50, "Transaction ID": "TXN-1",
+    }
+    a = dict(base)
+    b = {**base, "Period From": "01/01/2024", "Period To": "31/01/2024"}
+    assert _same_event(a, b) is False
+
+
+def test_different_amounts_prevent_a_match_even_with_matching_periods_and_id():
+    base = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Date": "01/02/2024",
+        "Period From": "01/01/2024", "Period To": "31/01/2024", "Transaction ID": "TXN-1",
+    }
+    a = {**base, "Balance (£)": 100, "Transaction Amount (£)": -50}
+    b = {**base, "Balance (£)": 999, "Transaction Amount (£)": -50}
+    assert _same_event(a, b) is False
+
+
+def test_shared_transaction_id_identifies_the_same_event():
+    base = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Date": "01/02/2024",
+        "Period From": "01/01/2024", "Period To": "31/01/2024",
+        "Balance (£)": 100, "Transaction Amount (£)": -50,
+    }
+    a = {**base, "Transaction ID": "TXN-1"}
+    b = {**base, "Transaction ID": "TXN-1"}
+    assert _same_event(a, b) is True
+
+
+def test_different_transaction_ids_are_not_treated_as_the_same_event():
+    base = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Date": "01/02/2024",
+        "Period From": "01/01/2024", "Period To": "31/01/2024",
+        "Balance (£)": 100, "Transaction Amount (£)": -50,
+    }
+    a = {**base, "Transaction ID": "TXN-1"}
+    b = {**base, "Transaction ID": "TXN-2"}
+    assert _same_event(a, b) is False
+
+
+def test_shared_source_row_and_page_identifies_the_same_event():
+    base = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Date": "01/02/2024",
+        "Period From": "01/01/2024", "Period To": "31/01/2024",
+        "Balance (£)": 100, "Transaction Amount (£)": -50,
+        "Source Row": "5", "Source ID": "doc-1", "Page From": "2",
+    }
+    a = dict(base)
+    b = dict(base)
+    assert _same_event(a, b) is True
+
+
+def test_different_page_from_is_not_the_same_occurrence():
+    base = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Date": "01/02/2024",
+        "Period From": "01/01/2024", "Period To": "31/01/2024",
+        "Balance (£)": 100, "Transaction Amount (£)": -50,
+        "Source Row": "5", "Source ID": "doc-1",
+    }
+    a = {**base, "Page From": "2"}
+    b = {**base, "Page From": "3"}
+    assert _same_event(a, b) is False
+
+
+def test_cross_source_new_bill_match_requires_every_condition():
+    a = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "New Bill", "Date": "01/02/2024",
+        "Period From": "01/01/2024", "Period To": "31/01/2024",
+        "Transaction Amount (£)": 100, "Balance (£)": 100,
+        "Source": "Local PDF Folder",
+    }
+    b = {**a, "Source": "Email Body"}
+    assert _same_event(a, b) is True
+
+
+def test_cross_source_new_bill_match_requires_a_different_source():
+    a = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "New Bill", "Date": "01/02/2024",
+        "Period From": "01/01/2024", "Period To": "31/01/2024",
+        "Transaction Amount (£)": 100, "Balance (£)": 100,
+        "Source": "Local PDF Folder",
+    }
+    b = dict(a)
+    assert _same_event(a, b) is False
+
+
+def test_cross_source_new_bill_match_requires_a_complete_period():
+    a = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "New Bill", "Date": "01/02/2024",
+        "Period From": "N/A", "Period To": "31/01/2024",
+        "Transaction Amount (£)": 100, "Balance (£)": 100,
+        "Source": "Local PDF Folder",
+    }
+    b = {**a, "Source": "Email Body"}
+    assert _same_event(a, b) is False
+
+
+def test_different_invoice_numbers_are_not_merged_via_the_new_bill_shortcut():
+    a = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "New Bill", "Invoice #": "INV-A", "Date": "01/02/2024",
+        "Period From": "01/01/2024", "Period To": "31/01/2024",
+    }
+    b = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "New Bill", "Invoice #": "INV-B", "Date": "02/03/2024",
+        "Period From": "01/01/2024", "Period To": "31/01/2024",
+    }
+    assert _same_event(a, b) is False
+
+
+def test_shared_invoice_number_alone_identifies_the_same_event():
+    a = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Invoice #": "INV-1", "Date": "01/02/2024",
+        "Period From": "01/01/2024", "Period To": "31/01/2024",
+        "Balance (£)": 100, "Transaction Amount (£)": -50,
+    }
+    b = dict(a)
+    assert _same_event(a, b) is True
 
 
 def test_repeated_events_in_one_history_source_are_flagged_without_merging():
