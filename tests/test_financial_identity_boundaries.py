@@ -432,6 +432,469 @@ def test_history_credit_requires_its_own_matching_date():
     assert len(prepared.records) == 2
 
 
+def test_a_stale_original_invoice_number_absent_originally_is_popped_safely():
+    """The revalidation reset must tolerate a row that never had an
+    Original Invoice # in the first place (not just one that did)."""
+    row = normalize_record(
+        bill(**{"Billing Date Status": "Corroborated by original invoice"})
+    )
+    assert "Original Invoice #" not in row
+    _link_statement_observations([row])
+    assert row["Billing Date Status"] == "Unknown: original relationship requires revalidation"
+
+
+def test_a_skipped_or_ambiguous_row_never_blocks_a_later_rows_own_linking():
+    """Every early exit inside the per-row loop (an unsupported kind, a
+    blank account/period, or a resolved ambiguity) must `continue` to the
+    next row, never abandon the rest of the batch."""
+    bad_kind_row = normalize_record(
+        bill(**{"Entry Type": "Payment", "Document Role": "Historical account statement"})
+    )
+    blank_account_row = normalize_record(
+        bill(**{"Account": "", "Entry Type": "Charge", "Document Role": "Historical account statement"})
+    )
+    dup1 = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-DUP",
+                "Source": "HTM Account History",
+                "Entry Type": "New Bill",
+                "Document Role": "Historical account statement",
+                "Source ID": "SRC-DUP",
+                "Date": "N/A",
+                "Document Date": "01/08/2024",
+            }
+        )
+    )
+    dup2 = copy.deepcopy(dup1)
+    final_row = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-FINAL",
+                "Source": "HTM Account History",
+                "Entry Type": "New Bill",
+                "Document Role": "Historical account statement",
+                "Source ID": "SRC-FINAL",
+                "Date": "N/A",
+                "Document Date": "01/08/2024",
+            }
+        )
+    )
+    final_original = normalize_record(bill(**{"Account": "ACC-FINAL"}))
+    rows = [bad_kind_row, blank_account_row, dup1, dup2, final_row, final_original]
+    _link_statement_observations(rows)
+    assert final_row["Original Invoice #"] == final_original["Invoice #"]
+
+
+def test_a_blank_account_with_valid_periods_still_skips_linking():
+    """`not account or not all(periods)` must skip when EITHER is missing;
+    a mutant that requires BOTH would let a blank-account duplicate pair
+    reach the ambiguity check instead of being skipped outright."""
+    row1 = normalize_record(
+        bill(**{"Account": "", "Entry Type": "Charge", "Document Role": "Historical account statement"})
+    )
+    row2 = copy.deepcopy(row1)
+    _link_statement_observations([row1, row2])
+    assert "Reconciliation Review" not in row1
+    assert "Reconciliation Review" not in row2
+
+
+def test_a_blank_period_with_a_valid_account_still_skips_linking():
+    row1 = normalize_record(
+        bill(
+            **{
+                "Period From": "",
+                "Period To": "",
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+            }
+        )
+    )
+    row2 = copy.deepcopy(row1)
+    _link_statement_observations([row1, row2])
+    assert "Reconciliation Review" not in row1
+    assert "Reconciliation Review" not in row2
+
+
+def test_two_genuinely_identical_historical_lines_are_flagged_ambiguous_and_neither_links():
+    """Every clause of the same-line comprehension matters: weakening or
+    inverting any one of them lets a duplicate pair stop matching itself,
+    which would wrongly bypass the ambiguity check and let one of them
+    link normally instead of neither linking."""
+    dup1 = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-DUP2",
+                "Source": "HTM Account History",
+                "Entry Type": "New Bill",
+                "Document Role": "Historical account statement",
+                "Source ID": "SRC-DUP2",
+                "Period From": "01/05/2024",
+                "Period To": "31/05/2024",
+                "Transaction Amount (£)": 500,
+                "Date": "N/A",
+                "Document Date": "01/08/2024",
+            }
+        )
+    )
+    dup2 = copy.deepcopy(dup1)
+    valid_original = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-DUP2",
+                "Entry Type": "New Bill",
+                "Invoice #": "INV-DUP2",
+                "Date": "01/05/2024",
+                "Period From": "01/05/2024",
+                "Period To": "31/05/2024",
+                "Transaction Amount (£)": 500,
+            }
+        )
+    )
+    rows = [dup1, dup2, valid_original]
+    _link_statement_observations(rows)
+    for dup in (dup1, dup2):
+        assert dup["Reconciliation Review"] == "Repeated identical statement lines; event identity needs review"
+        assert "Original Invoice #" not in dup
+        assert "Reconciled Event ID" not in dup
+
+
+def test_near_miss_historical_lines_are_not_wrongly_treated_as_the_same_line():
+    """A row differing from the base in exactly one same-line clause must
+    never be counted as a duplicate of it -- each near miss below breaks a
+    different clause (document role, kind, scope, source identity) while
+    matching on every other one, so the base row keeps linking normally."""
+    base = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-NM",
+                "Fuel": "Electricity",
+                "Meter": "M-NM",
+                "Register": "R-NM",
+                "Source": "HTM Account History",
+                "Entry Type": "New Bill",
+                "Document Role": "Historical account statement",
+                "Source ID": "SRC-NM",
+                "Period From": "01/06/2024",
+                "Period To": "30/06/2024",
+                "Transaction Amount (£)": 600,
+                "Date": "N/A",
+                "Document Date": "01/09/2024",
+            }
+        )
+    )
+    near_miss_role = copy.deepcopy(base)
+    near_miss_role["Document Role"] = "Something else"
+    near_miss_kind = copy.deepcopy(base)
+    near_miss_kind["Entry Type"] = "Credit"
+    near_miss_scope = copy.deepcopy(base)
+    near_miss_scope["Meter"] = "M-OTHER"
+    near_miss_identity = copy.deepcopy(base)
+    near_miss_identity["Source ID"] = "SRC-OTHER"
+    near_miss_fields = copy.deepcopy(base)
+    near_miss_fields["Transaction Amount (£)"] = 999
+    valid_original = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-NM",
+                "Fuel": "Electricity",
+                "Meter": "M-NM",
+                "Register": "R-NM",
+                "Entry Type": "New Bill",
+                "Invoice #": "INV-NM",
+                "Date": "01/06/2024",
+                "Period From": "01/06/2024",
+                "Period To": "30/06/2024",
+                "Transaction Amount (£)": 600,
+            }
+        )
+    )
+    rows = [
+        base,
+        near_miss_role,
+        near_miss_kind,
+        near_miss_scope,
+        near_miss_identity,
+        near_miss_fields,
+        valid_original,
+    ]
+    _link_statement_observations(rows)
+    assert base["Original Invoice #"] == "INV-NM"
+    assert "Reconciliation Review" not in base
+
+
+def test_two_duplicates_identified_only_by_attachment_name_are_still_flagged_ambiguous():
+    """When Source ID is blank, the same-line identity clause must fall
+    back to Attachment Name -- on both sides of the comparison -- rather
+    than silently treating the row as unidentified."""
+    dup1 = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-DUP3",
+                "Source": "HTM Account History",
+                "Entry Type": "New Bill",
+                "Document Role": "Historical account statement",
+                "Source ID": "",
+                "Attachment Name": "ATT-DUP3.pdf",
+                "Period From": "01/07/2024",
+                "Period To": "31/07/2024",
+                "Transaction Amount (£)": 700,
+                "Date": "N/A",
+                "Document Date": "01/09/2024",
+            }
+        )
+    )
+    dup2 = copy.deepcopy(dup1)
+    valid_original = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-DUP3",
+                "Entry Type": "New Bill",
+                "Invoice #": "INV-DUP3",
+                "Date": "01/07/2024",
+                "Period From": "01/07/2024",
+                "Period To": "31/07/2024",
+                "Transaction Amount (£)": 700,
+            }
+        )
+    )
+    rows = [dup1, dup2, valid_original]
+    _link_statement_observations(rows)
+    for dup in (dup1, dup2):
+        assert dup["Reconciliation Review"] == "Repeated identical statement lines; event identity needs review"
+        assert "Original Invoice #" not in dup
+
+
+def test_each_candidate_rejection_reason_still_lets_a_later_candidate_match():
+    """Every `continue` in the candidate search loop must move on to the
+    next candidate, never abandon the search before a later, genuinely
+    matching original is reached."""
+    row = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-CHAIN",
+                "Fuel": "Electricity",
+                "Meter": "M-CHAIN",
+                "Register": "R-CHAIN",
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+                "Period From": "01/01/2024",
+                "Period To": "31/01/2024",
+                "Transaction Amount (£)": 100,
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+            }
+        )
+    )
+    htm_reject = normalize_record(bill(**{"Source": "HTM Account History"}))
+    entry_type_reject = normalize_record(
+        bill(**{"Account": "ACC-CHAIN", "Entry Type": "Credit"})
+    )
+    scope_reject = normalize_record(bill(**{"Account": "ACC-OTHER", "Entry Type": "New Bill"}))
+    invoice_reject = normalize_record(
+        bill(**{"Account": "ACC-CHAIN", "Entry Type": "New Bill", "Invoice #": ""})
+    )
+    date_reject = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-CHAIN",
+                "Entry Type": "New Bill",
+                "Invoice #": "INV-DATE-REJECT",
+                "Date": "05/04/2024",
+            }
+        )
+    )
+    meter_reject = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-CHAIN",
+                "Entry Type": "New Bill",
+                "Invoice #": "INV-METER-REJECT",
+                "Date": "01/01/2024",
+                "Meter": "M-OTHER",
+            }
+        )
+    )
+    period_reject = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-CHAIN",
+                "Fuel": "Electricity",
+                "Meter": "M-CHAIN",
+                "Register": "R-CHAIN",
+                "Entry Type": "New Bill",
+                "Invoice #": "INV-PERIOD-REJECT",
+                "Date": "01/01/2024",
+                "Period To": "28/02/2024",
+            }
+        )
+    )
+    amount_reject = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-CHAIN",
+                "Fuel": "Electricity",
+                "Meter": "M-CHAIN",
+                "Register": "R-CHAIN",
+                "Entry Type": "New Bill",
+                "Invoice #": "INV-AMOUNT-REJECT",
+                "Date": "01/01/2024",
+                "Transaction Amount (£)": 999,
+            }
+        )
+    )
+    valid_original = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-CHAIN",
+                "Fuel": "Electricity",
+                "Meter": "M-CHAIN",
+                "Register": "R-CHAIN",
+                "Entry Type": "New Bill",
+                "Invoice #": "INV-VALID",
+                "Date": "01/01/2024",
+                "Period From": "01/01/2024",
+                "Period To": "31/01/2024",
+                "Transaction Amount (£)": 100,
+            }
+        )
+    )
+    rows = [
+        row,
+        htm_reject,
+        entry_type_reject,
+        scope_reject,
+        invoice_reject,
+        date_reject,
+        meter_reject,
+        period_reject,
+        amount_reject,
+        valid_original,
+    ]
+    _link_statement_observations(rows)
+    assert row["Original Invoice #"] == "INV-VALID"
+
+
+def test_a_credit_dated_candidate_rejection_still_lets_a_later_candidate_match():
+    """The Credit-only exact-date check has its own `continue`, separate
+    from every other candidate guard; it must not abandon the search
+    either."""
+    row = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-CREDIT-CHAIN",
+                "Entry Type": "Credit",
+                "Transaction Amount (£)": -100,
+                "Document Role": "Historical account statement",
+                "Date": "02/02/2024",
+            }
+        )
+    )
+    date_mismatch_reject = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-CREDIT-CHAIN",
+                "Entry Type": "Credit",
+                "Transaction Amount (£)": -100,
+                "Invoice #": "INV-CREDIT-REJECT",
+                "Date": "01/02/2024",
+            }
+        )
+    )
+    valid_original = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-CREDIT-CHAIN",
+                "Entry Type": "Credit",
+                "Transaction Amount (£)": -100,
+                "Invoice #": "INV-CREDIT-VALID",
+                "Date": "02/02/2024",
+            }
+        )
+    )
+    rows = [row, date_mismatch_reject, valid_original]
+    _link_statement_observations(rows)
+    assert row["Original Invoice #"] == "INV-CREDIT-VALID"
+
+
+def test_an_original_issued_on_the_same_day_as_the_document_date_is_not_rejected():
+    """The issue-date guard rejects a candidate only when it was issued
+    strictly *after* the document date; an equal date must still match."""
+    row = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-SAMEDAY",
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+            }
+        )
+    )
+    original = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-SAMEDAY",
+                "Entry Type": "New Bill",
+                "Invoice #": "INV-SAMEDAY",
+                "Date": "01/04/2024",
+            }
+        )
+    )
+    rows = [row, original]
+    _link_statement_observations(rows)
+    assert row["Original Invoice #"] == "INV-SAMEDAY"
+
+
+def test_two_same_scope_candidates_with_different_invoice_numbers_are_ambiguous():
+    """The invoice-uniqueness check must still flag an ambiguous match even
+    when every candidate shares the same account/fuel/meter scope -- the
+    distinguishing signal there is purely the differing Invoice #."""
+    row = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-TWOINV",
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+            }
+        )
+    )
+    candidate_a = normalize_record(
+        bill(**{"Account": "ACC-TWOINV", "Entry Type": "New Bill", "Invoice #": "INV-A"})
+    )
+    candidate_b = normalize_record(
+        bill(**{"Account": "ACC-TWOINV", "Entry Type": "New Bill", "Invoice #": "INV-B"})
+    )
+    final_row = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-TWOINV-FINAL",
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+            }
+        )
+    )
+    final_original = normalize_record(
+        bill(**{"Account": "ACC-TWOINV-FINAL", "Entry Type": "New Bill", "Invoice #": "INV-FINAL"})
+    )
+    rows = [row, candidate_a, candidate_b, final_row, final_original]
+    _link_statement_observations(rows)
+    assert row["Reconciliation Review"] == "Multiple original invoices match this historical line"
+    assert "Original Invoice #" not in row
+    assert final_row["Original Invoice #"] == "INV-FINAL"
+
+
+# Two real mutmut survivors for _link_statement_observations are not
+# covered: replacing the HTM-skip's `original.get("Source", "")` default
+# with `None`, or dropping the default entirely. Both defaults coerce to a
+# string that never starts with "HTM" when the key is absent, so there is
+# no input on which the two behave differently -- this pair is equivalent.
+
+
 def test_normalize_record_deep_copies_nested_structures():
     """normalize_record must preserve evidence: mutating its output must
     never reach back into the caller's original record."""

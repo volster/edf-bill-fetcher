@@ -159,6 +159,16 @@ semver-friendly.
     fallback, cell alignment and number formats, row heights, column
     widths and hidden/filtered ranges on all three sheets, and the
     component and comparison row/column counters.
+  - `_link_statement_observations` had further gaps, on top of an
+    earlier pass's happy-path coverage, around the account/period guard
+    only skipping when *both* were missing instead of either, every
+    clause of the duplicate-statement-line detection (document role,
+    HTM/New-Bill reclassification, scope, source identity falling back
+    to Attachment Name, and the matched-field set), an early rejection
+    inside the candidate search or the ambiguity branches abandoning the
+    rest of the batch instead of moving on, the issue-date boundary
+    wrongly rejecting a same-day original, and two candidates sharing a
+    scope but differing only by Invoice # not being flagged ambiguous.
 
 ### Changed
 
