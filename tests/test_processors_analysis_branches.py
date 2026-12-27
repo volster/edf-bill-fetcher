@@ -387,6 +387,26 @@ class TestReadingTypeToAem:
         assert _reading_type_to_aem("Unknown") == "U"
 
 
+# mutmut survivors 18, 29 (dropping `errors="coerce"` from analysis_frame's
+# own `pd.to_numeric` calls on "Period Charge (£)" and "Balance (£)") are
+# equivalent: both columns are always the output of normalize_frame, which
+# runs every value through money()/number() first, so by the time
+# analysis_frame sees them they are already a clean float or None -- never
+# a raw string that would need coercion. pd.to_numeric on an
+# already-numeric/None column produces an identical result whether or not
+# errors="coerce" is given (confirmed empirically).
+#
+# mutmut survivors 73, 76 (the warnings.warn category argument changed to
+# `None`, or its line deleted outright) are equivalent: `warnings.warn`
+# treats an explicit `None` category the same as an omitted one, defaulting
+# to UserWarning either way (confirmed empirically), so the warning's
+# category is unchanged.
+#
+# mutmut survivor 97 (`sort_values(kind="stable")` -> `kind="STABLE"`) is
+# equivalent: numpy's argsort resolves the `kind` string case-insensitively
+# by its first letter (confirmed empirically -- "STABLE", "Stable" and even
+# bare "S" all select the same stable algorithm as "stable"), so the sort's
+# actual behaviour, including tie-breaking, is unchanged.
 class TestAnalysisFrameFiltering:
     """analysis_frame -- the analysis_min threshold, the unparseable-date
     warning guard, the 365-day late exemption, and the stable, index-dropping
@@ -433,6 +453,19 @@ class TestAnalysisFrameFiltering:
         df = pd.DataFrame([_bill(**{"Period Charge (£)": 500})])
         prepared = analysis_frame(df, {"analysis_min": 500})
         assert len(prepared) == 1
+
+    def test_ongoing_balance_entries_are_subject_to_the_analysis_minimum(self):
+        df = pd.DataFrame([_bill(**{"Entry Type": "Ongoing Balance", "Period Charge (£)": 10})])
+        prepared = analysis_frame(df, {"analysis_min": 500})
+        assert len(prepared) == 0
+
+    def test_unparseable_date_warning_is_attributed_to_the_immediate_caller(self):
+        df = pd.DataFrame([_bill(**{"Date": "garbage"})])
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            analysis_frame(df)
+        assert len(caught) == 1
+        assert caught[0].filename == __file__
 
     def test_the_returned_frame_never_exposes_a_raw_index_column(self):
         df = pd.DataFrame([_bill(), _bill(**{"Invoice #": "INV-2"})])

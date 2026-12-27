@@ -238,6 +238,10 @@ semver-friendly.
     Amount (£) between two otherwise-identical records (sharing a
     Transaction ID) failed to prevent them being treated as the same
     event.
+  - `analysis_frame` had gaps around: Ongoing Balance entries not being
+    subject to the `analysis_min` threshold like other bills; and the
+    unparseable-date warning not being attributed to its immediate
+    caller (its stacklevel).
   - `normalize_record` had gaps around: a nested mutable value in the
     input record being shared with, rather than deep-copied into, the
     returned row; the HTM-source and Statement-Reconciliation paths to
