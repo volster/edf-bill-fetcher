@@ -200,6 +200,27 @@ semver-friendly.
     invoices over an overlapping period each allocating only their
     marginal, not-yet-claimed unlawful charge, including one that is
     fully already claimed being skipped without losing a later one.
+  - `normalize_record` had gaps around: a nested mutable value in the
+    input record being shared with, rather than deep-copied into, the
+    returned row; the HTM-source and Statement-Reconciliation paths to
+    an inferred Balance role each working independently of the other;
+    a Late Payment entry being classified as a Transaction rather than
+    left Unknown, and taking its transaction value from Amount when no
+    Period Charge is present; an unmapped Entry Type falling back to
+    the literal "Unknown" role; the `Review Explicit Amounts` opt-out
+    actually suppressing the Balance inference, not just the opt-in
+    protecting it; a Payment's or Refund's transaction value preferring
+    Period Charge over Amount, and resolving to no value (rather than
+    crashing) without either a charge or a Transaction role; an Ongoing
+    Balance entry taking a transaction value only when a Period Charge
+    is actually present; the canonical Amount (£), Amount Kind and
+    Cancel/Rebill Admitted fields holding the function's own normalized
+    values rather than stale raw input; Account, Meter, Register and
+    Fuel defaulting to an empty string, not None, under their own exact
+    keys; an already-present Energy Unit Rate never being overridden by
+    the "Extracted" Unit Rate Basis fallback, and that fallback actually
+    filling a missing rate under both its output keys; and % Change
+    always being reset to None under its own exact key.
 
 ### Changed
 

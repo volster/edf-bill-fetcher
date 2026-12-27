@@ -1356,3 +1356,203 @@ def test_component_comparison_requires_all_original_quantities(missing):
         for field in ("charge_difference", "units_effect", "rate_effect", "residual")
     )
     assert [item["record"]["Period Charge (£)"] for item in items[:2]] == [100, 120]
+
+
+# ---------- mutation-testing gaps in normalize_record ----------
+
+
+def test_normalize_record_deep_copies_nested_input_values() -> None:
+    """A nested mutable value in the input record must not be shared with
+    the returned row: mutating the caller's copy afterwards must not
+    retroactively change what was already normalized."""
+    nested = [1, 2, 3]
+    record = {"Entry Type": "New Bill", "Nested Evidence": nested}
+    row = normalize_record(record)
+    nested.append(4)
+    assert row["Nested Evidence"] == [1, 2, 3]
+
+
+def test_htm_sourced_role_requires_the_htm_prefix_not_the_statement_kind() -> None:
+    """A row is inferred as a Balance observation when its Source starts
+    with HTM, even for an Entry Type that qualifies through no other
+    branch -- this must not require the Source AND the Entry Type to
+    both be the historical-statement variant."""
+    row = normalize_record({"Entry Type": "Charge", "Source": "HTM Account History"})
+    assert row["Amount Kind"] == "Balance"
+
+
+def test_statement_reconciliation_kind_infers_balance_without_htm_source() -> None:
+    """The Statement Reconciliation Entry Type alone (without an HTM
+    Source) must also infer a Balance observation."""
+    row = normalize_record(
+        {"Entry Type": "Statement Reconciliation", "Source": "Local PDF Folder"}
+    )
+    assert row["Amount Kind"] == "Balance"
+
+
+def test_late_payment_role_and_transaction_value_are_both_inferred() -> None:
+    """A Late Payment entry must be classified as a Transaction (not left
+    Unknown) and must take its transaction value from the Amount when no
+    Period Charge is present."""
+    row = normalize_record({"Entry Type": "Late Payment", "Amount (£)": 250.00})
+    assert row["Amount Kind"] == "Transaction"
+    assert row["Transaction Amount (£)"] == pytest.approx(250.00)
+
+
+def test_unmapped_entry_type_leaves_the_role_unknown() -> None:
+    """An Entry Type that matches none of the inference branches must
+    fall back to the literal "Unknown" role, not some other default."""
+    row = normalize_record({"Entry Type": "Note", "Source": "Local PDF Folder"})
+    assert row["Amount Kind"] == "Unknown"
+
+
+def test_review_explicit_amounts_suppresses_the_balance_inference() -> None:
+    """When a human has marked the record's amounts as explicit, a
+    missing Balance must stay missing rather than being backfilled from
+    Amount -- the opt-out, not just the opt-in, must work."""
+    row = normalize_record(
+        {
+            "Entry Type": "New Bill",
+            "Amount (£)": 500.00,
+            "Review Explicit Amounts": True,
+        }
+    )
+    assert row["Balance (£)"] is None
+
+
+def test_payment_transaction_value_prefers_period_charge_over_amount() -> None:
+    """A Payment's transaction value must come from Period Charge (£)
+    when present, not silently fall back to Amount (£)."""
+    row = normalize_record(
+        {"Entry Type": "Payment", "Period Charge (£)": 75.00, "Amount (£)": 10.00}
+    )
+    assert row["Transaction Amount (£)"] == pytest.approx(-75.00)
+
+
+def test_refund_transaction_value_prefers_period_charge_over_amount() -> None:
+    """A Refund's transaction value must come from Period Charge (£)
+    when present, not silently fall back to Amount (£)."""
+    row = normalize_record(
+        {"Entry Type": "Refund", "Period Charge (£)": 75.00, "Amount (£)": 10.00}
+    )
+    assert row["Transaction Amount (£)"] == pytest.approx(75.00)
+
+
+def test_payment_transaction_value_stays_unset_without_a_transaction_role() -> None:
+    """A Payment with neither Period Charge nor a Transaction role must
+    not have its transaction value backfilled from Amount (£)."""
+    row = normalize_record(
+        {
+            "Entry Type": "Payment",
+            "Amount Kind": "Balance",
+            "Amount (£)": 20.00,
+        }
+    )
+    assert row["Transaction Amount (£)"] is None
+
+
+def test_refund_transaction_value_stays_unset_without_a_transaction_role() -> None:
+    """A Refund with neither Period Charge nor a Transaction role must
+    resolve to no transaction value rather than crashing on it."""
+    row = normalize_record(
+        {
+            "Entry Type": "Refund",
+            "Amount Kind": "Balance",
+            "Amount (£)": 20.00,
+        }
+    )
+    assert row["Transaction Amount (£)"] is None
+
+
+def test_ongoing_balance_takes_its_transaction_value_only_with_a_charge() -> None:
+    """An Ongoing Balance entry must only pick up a transaction value
+    when a Period Charge is actually present -- an explicit Transaction
+    role with no charge must not manufacture one from Amount."""
+    row = normalize_record(
+        {
+            "Entry Type": "Ongoing Balance",
+            "Amount Kind": "Transaction",
+            "Amount (£)": 99.00,
+        }
+    )
+    assert row["Transaction Amount (£)"] is None
+
+
+def test_ongoing_balance_with_a_period_charge_takes_it_as_the_transaction() -> None:
+    """An Ongoing Balance entry with a Period Charge present must use it
+    as the transaction value."""
+    row = normalize_record({"Entry Type": "Ongoing Balance", "Period Charge (£)": 50.00})
+    assert row["Transaction Amount (£)"] == pytest.approx(50.00)
+
+
+def test_amount_kind_and_admitted_flag_are_normalized_not_left_raw() -> None:
+    """The canonical Amount Kind and Cancel/Rebill Admitted fields must
+    hold the function's own normalized values, not whatever raw input
+    happened to already occupy those keys."""
+    row = normalize_record(
+        {
+            "Entry Type": "New Bill",
+            "Amount (£)": "123.456",
+            "Amount Kind": "UNKNOWN",
+            "Cancel/Rebill Admitted": "true",
+        }
+    )
+    assert row["Amount (£)"] == pytest.approx(123.46)
+    assert row["Amount Kind"] == "Unknown"
+    assert row["Cancel/Rebill Admitted"] is True
+
+
+def test_account_meter_register_fuel_default_to_empty_string_not_none() -> None:
+    """Account, Meter, Register and Fuel must default to an empty
+    string when absent, not None, and must be set under their own
+    exact keys."""
+    row = normalize_record({"Entry Type": "New Bill"})
+    assert row["Account"] == ""
+    assert row["Meter"] == ""
+    assert row["Register"] == ""
+    assert row["Fuel"] == ""
+
+
+def test_energy_unit_rate_is_not_overridden_by_the_extracted_fallback() -> None:
+    """An already-present Energy Unit Rate must win even when Unit Rate
+    Basis also claims "Extracted" -- the fallback must only fill a gap,
+    never override a real reading."""
+    row = normalize_record(
+        {
+            "Entry Type": "New Bill",
+            "Energy Unit Rate (p/kWh)": 15.5,
+            "Unit Rate Basis": "Extracted",
+            "Unit Rate (p/kWh)": 99.9,
+        }
+    )
+    assert row["Unit Rate (p/kWh)"] == pytest.approx(15.5)
+    assert row["Energy Unit Rate (p/kWh)"] == pytest.approx(15.5)
+
+
+def test_extracted_unit_rate_fallback_fills_a_missing_energy_rate() -> None:
+    """With no Energy Unit Rate reading, an "Extracted" Unit Rate Basis
+    must pull the rate from Unit Rate (p/kWh), under both output keys."""
+    row = normalize_record(
+        {
+            "Entry Type": "New Bill",
+            "Unit Rate Basis": "Extracted",
+            "Unit Rate (p/kWh)": 42.0,
+        }
+    )
+    assert row["Unit Rate (p/kWh)"] == pytest.approx(42.0)
+    assert row["Energy Unit Rate (p/kWh)"] == pytest.approx(42.0)
+
+
+def test_percent_change_is_always_reset_to_none() -> None:
+    """% Change must always be reset to None under its own exact key,
+    never left as an empty string or some other stale value."""
+    row = normalize_record({"Entry Type": "New Bill", "% Change": 50})
+    assert row["% Change"] is None
+
+
+# mutmut survivors 24, 26 (`row.get("Amount Kind", "")`'s own default value,
+# not its key) are equivalent: when "Amount Kind" is absent, the mutated
+# default of `None` becomes the string "None" after `str(...)`, but
+# `identity()` treats "none" (case-insensitively) as empty just like "" --
+# so `declared_role` ends up "" either way and the same inference below
+# runs regardless.
