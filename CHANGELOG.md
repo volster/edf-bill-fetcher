@@ -259,6 +259,15 @@ semver-friendly.
     sits entirely inside the other, or the two periods merely touch at
     a shared boundary day, and a shared meter still confirming an
     account link between two groups with different accounts.
+  - `validate_state` had gaps around: an unsupported state value being
+    rejected cleanly rather than crashing; the exact wording of every
+    one of its error messages; claim IDs that are entirely lowercase
+    still being accepted; the exact boundary on how many groups,
+    overlap decisions, members or credit allocations a single claim
+    submission may hold; a non-list members value being rejected
+    cleanly rather than crashing; and a reviewed group that is missing
+    its members or its challenged/reduction amounts being rejected with
+    its own distinct message.
 
 ### Changed
 

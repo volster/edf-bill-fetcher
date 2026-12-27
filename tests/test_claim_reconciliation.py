@@ -885,3 +885,172 @@ def test_periods_touching_at_a_single_shared_day_still_count_as_overlapping():
 # returned "unknown_periods" for any None period, so by this point every
 # `before`/`after` is a non-empty two-date tuple and therefore always truthy
 # -- `and` and `or` agree on every reachable input.
+
+
+# ---------- mutation-testing gaps in validate_state ----------
+
+
+def _synthetic_bills(n):
+    return [{"id": f"m{i}", "record": {"Entry Type": "New Bill"}} for i in range(n)]
+
+
+def _minimal_reviewed_group(members):
+    return {
+        "id": "G1",
+        "title": "x",
+        "status": "reviewed",
+        "members": members,
+        "challenged": "1.00",
+        "reduction": "1.00",
+        "credits": [],
+        "reason": "x",
+        "account_link_reason": "",
+        "source_digest": "0" * 64,
+    }
+
+
+def test_unsupported_raw_type_is_rejected_without_crashing():
+    with pytest.raises(ValueError, match=r"^Unsupported claim reconciliation state$"):
+        validate_state([], 42)
+
+
+def test_groups_length_boundary_is_strictly_over_one_thousand():
+    raw = empty_state()
+    raw["groups"] = [{}] * 1000
+    with pytest.raises(ValueError, match=r"^Invalid claim group fields$"):
+        validate_state([], raw)
+    raw["groups"] = [{}] * 1001
+    with pytest.raises(ValueError, match=r"^Too many claim groups or overlap decisions$"):
+        validate_state([], raw)
+
+
+def test_separations_length_boundary_is_strictly_over_ten_thousand():
+    raw = empty_state()
+    raw["separations"] = [{}] * 10000
+    with pytest.raises(ValueError, match=r"^Invalid overlap review fields$"):
+        validate_state([], raw)
+    raw["separations"] = [{}] * 10001
+    with pytest.raises(ValueError, match=r"^Too many claim groups or overlap decisions$"):
+        validate_state([], raw)
+
+
+def test_invalid_complaint_context_message_is_exact():
+    raw = empty_state()
+    raw["context"]["include_pack"] = "yes"
+    with pytest.raises(ValueError, match=r"^Invalid complaint context$"):
+        validate_state([], raw)
+
+
+def test_claim_id_allows_lowercase_letters():
+    items, ledger = evidence()
+    claim = group(items, ledger, key="lowercaseid")
+    assert claim["id"] == "lowercaseid"
+
+
+def test_invalid_claim_id_message_is_exact():
+    items, ledger = evidence()
+    with pytest.raises(
+        ValueError,
+        match=(
+            r"^Claim IDs must be unique short identifiers containing letters, "
+            r"numbers, hyphens or underscores$"
+        ),
+    ):
+        group(items, ledger, key="")
+
+
+def test_invalid_status_message_is_exact():
+    items, ledger = evidence()
+    with pytest.raises(ValueError, match=r"^Claim review status must be draft, reviewed or withdrawn$"):
+        group(items, ledger, status="archived")
+
+
+def test_non_list_members_is_rejected_without_crashing():
+    items, _ = evidence()
+    raw = empty_state()
+    raw["groups"] = [_minimal_reviewed_group(5)]
+    with pytest.raises(ValueError, match="unique, known bill records"):
+        validate_state(items, raw)
+
+
+def test_members_length_boundary_is_strictly_over_ten_thousand():
+    items = _synthetic_bills(10001)
+    raw = empty_state()
+    raw["groups"] = [_minimal_reviewed_group([f"m{i}" for i in range(10000)])]
+    validate_state(items, raw)
+    raw["groups"] = [_minimal_reviewed_group([f"m{i}" for i in range(10001)])]
+    with pytest.raises(ValueError, match=r"^A claim must reference unique, known bill records$"):
+        validate_state(items, raw)
+
+
+def test_credits_length_boundary_is_strictly_over_ten_thousand():
+    items, ledger = evidence()
+    with pytest.raises(ValueError, match=r"^Invalid credit allocation fields$"):
+        group(items, ledger, credits=[{}] * 10000)
+    with pytest.raises(ValueError, match=r"^Invalid claim credit allocations$"):
+        group(items, ledger, credits=[{}] * 10001)
+
+
+def test_invalid_credit_source_message_is_exact():
+    items, ledger = evidence()
+    with pytest.raises(
+        ValueError,
+        match=r"^Credit allocations need a known source and a unique treatment per group$",
+    ):
+        group(items, ledger, credits=[{**credit("10"), "row_id": "nonexistent"}])
+
+
+def test_credit_amount_must_be_positive_message_is_exact():
+    items, ledger = evidence()
+    with pytest.raises(ValueError, match=r"^Credit allocations must be positive amounts$"):
+        group(items, ledger, credits=[credit("0.00")])
+
+
+def test_reduction_exceeds_challenged_message_is_exact():
+    items, ledger = evidence()
+    with pytest.raises(
+        ValueError,
+        match=r"^A proposed reduction needs a challenged amount and cannot exceed it$",
+    ):
+        group(items, ledger, reduction="121")
+
+
+def test_reviewed_group_requires_amounts_message_is_exact():
+    items, ledger = evidence()
+    with pytest.raises(
+        ValueError,
+        match=r"^Reviewing a group requires bills and its consolidated challenged/reduction amounts$",
+    ):
+        group(items, ledger, status="reviewed", challenged=None, reduction=None)
+
+
+def test_invalid_separation_pair_message_is_exact():
+    items, ledger = evidence()
+    left = group(items, ledger, "C1", ("a",))
+    right = group(items, ledger, "C2", ("b",))
+    state = empty_state()
+    state["groups"] = [left, right]
+    state["separations"] = [
+        {"groups": ["C2", "C1"], "reason": "x", "source_digest": "0" * 64}
+    ]
+    with pytest.raises(
+        ValueError,
+        match=r"^Overlap review must reference two distinct existing groups in identifier order$",
+    ):
+        validate_state(items, state)
+
+
+# mutmut survivor 251 (`copy.deepcopy(group)` -> `copy.copy(group)` when
+# building the normalized group) is equivalent: validate_state's own field
+# validation guarantees every one of this dict's non-overwritten fields
+# (id, title, status, reason, account_link_reason, source_digest) is a
+# plain, immutable string by this point, and "credits"/"members" -- the
+# only fields holding nested mutable structure -- are unconditionally
+# overwritten with freshly computed values in the same dict literal. A
+# shallow copy and a deep copy of such a dict are indistinguishable by any
+# black-box test.
+#
+# mutmut survivor 386 (`copy.deepcopy(context)` -> `copy.copy(context)` for
+# the returned state's context) is equivalent for the same reason: the
+# context dict's validated fields (complaint_summary, requested_outcome,
+# include_pack) are a string, a string and a bool -- all immutable.
