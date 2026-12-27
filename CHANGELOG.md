@@ -218,6 +218,21 @@ semver-friendly.
     independent merges each getting their own distinct token; an
     existing Reconciled Event ID in a group being adopted rather than
     replaced; and the exact wording of the repeated-event message.
+  - `prepare_evidence` also had essentially no direct coverage. It now has
+    tests around: the invalid-`as_of` error message's exact wording; a
+    non-historical duplicate always winning over a historical one, and a
+    more complete duplicate over a less complete one, regardless of input
+    order; the source-precedence, and Source/Date tie-breaks, in both the
+    initial dedup ordering and the final record ordering, again
+    regardless of input order; unrelated events never being merged into
+    one kept record; undated records always sorting after dated ones;
+    the exact wording and content of the "Duplicate Of" label and of
+    every field folded into a kept record's Source Occurrences; the
+    Cancel/Rebill Admitted flag accumulating via OR rather than being
+    overwritten by a duplicate; the `amalgamate_duplicates` option
+    defaulting to off and, once enabled, backfilling only a kept
+    record's genuinely blank fields without overwriting real values or
+    aliasing a mutable one.
   - `normalize_record` had gaps around: a nested mutable value in the
     input record being shared with, rather than deep-copied into, the
     returned row; the HTM-source and Statement-Reconciliation paths to

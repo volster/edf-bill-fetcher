@@ -1950,3 +1950,254 @@ def test_percent_change_is_always_reset_to_none() -> None:
 # `identity()` treats "none" (case-insensitively) as empty just like "" --
 # so `declared_role` ends up "" either way and the same inference below
 # runs regardless.
+
+
+# ---------- mutation-testing gaps in prepare_evidence ----------
+
+
+def test_as_of_error_message_is_exact():
+    with pytest.raises(ValueError, match=r"^as_of must be a valid valuation date$"):
+        prepare_evidence([bill()], {"as_of": "not-a-date"})
+
+
+def test_non_historical_duplicate_wins_over_a_historical_one():
+    original = bill()
+    historical = bill(
+        **{
+            "Source": "HTM Account History",
+            "Source ID": "statement-1",
+            "Document Role": "Historical account statement",
+            "Date": "N/A",
+            "Document Date": "01/04/2024",
+        }
+    )
+    prepared = prepare_evidence([historical, original])
+    assert len(prepared.records) == 1
+    assert prepared.records[0].get("Document Role") != "Historical account statement"
+
+
+def test_more_complete_duplicate_wins_over_a_less_complete_one():
+    sparse = bill()
+    rich = bill(**{"Tariff": "Fixed"})
+    prepared = prepare_evidence([sparse, rich])
+    assert len(prepared.records) == 1
+    assert prepared.records[0].get("Tariff") == "Fixed"
+
+
+# mutmut survivor 57 (`SOURCE_PRECEDENCE.get(str(r["Source"]), 99)`'s own
+# fallback default changed from 99 to 100) is equivalent: the fallback is
+# applied uniformly to every source absent from SOURCE_PRECEDENCE, whose
+# real values are all 0-3, so any two unlisted sources still tie under
+# either fallback, and an unlisted source still always loses a comparison
+# against any listed source either way. The exact magnitude never changes
+# a sort outcome as long as it stays above every real precedence value.
+def test_source_precedence_breaks_ties_before_alphabetical_order():
+    other = bill(**{"Source": "AAA Custom Source"})
+    htm = bill(**{"Source": "HTM Account History"})
+    prepared = prepare_evidence([other, htm])
+    assert len(prepared.records) == 1
+    assert prepared.records[0]["Source"] == "HTM Account History"
+
+
+def test_dedup_sort_breaks_source_ties_alphabetically():
+    record_z = bill(**{"Source": "ZZZ Source"})
+    record_a = bill(**{"Source": "AAA Source"})
+    prepared = prepare_evidence([record_z, record_a])
+    assert len(prepared.records) == 1
+    assert prepared.records[0]["Source"] == "AAA Source"
+
+
+def test_dedup_sort_breaks_date_ties_chronologically():
+    later = bill(**{"Date": "02/01/2024"})
+    earlier = bill(**{"Date": "01/01/2024"})
+    prepared = prepare_evidence([later, earlier])
+    assert len(prepared.records) == 1
+    assert prepared.records[0]["Date"] == "01/01/2024"
+
+
+# The initial dedup sort's `str(r["Invoice #"])` tie-break component is
+# equivalent in practice: every path in `_same_event` that recognizes two
+# records as the same event (other than a shared Reconciled Event ID,
+# which `_link_statement_observations` always clears for non-historical
+# rows before this sort runs) requires their Invoice # to already be equal
+# or both blank. Two genuine duplicates can therefore never differ on this
+# field, so mutating it never changes which of two true duplicates is
+# chosen as the kept record.
+
+
+def test_kept_records_are_never_merged_across_unrelated_events():
+    event_a = bill(**{"Account": "ACC-A", "Invoice #": "INV-A"})
+    event_b = bill(**{"Account": "ACC-B", "Invoice #": "INV-B"})
+    prepared = prepare_evidence([event_a, event_b])
+    assert len(prepared.records) == 2
+
+
+def test_final_order_sorts_undated_records_after_dated_ones():
+    dated = bill(**{"Account": "ACC-DATED", "Invoice #": "INV-DATED", "Date": "01/01/2024"})
+    undated = bill(**{"Account": "ACC-UNDATED", "Invoice #": "INV-UNDATED", "Date": "N/A"})
+    prepared = prepare_evidence([undated, dated])
+    assert [r["Account"] for r in prepared.records] == ["ACC-DATED", "ACC-UNDATED"]
+
+
+def test_final_order_sorts_by_date_before_invoice_or_source():
+    later = bill(**{"Account": "ACC-LATER", "Invoice #": "AAA-LATER", "Date": "02/01/2024"})
+    earlier = bill(**{"Account": "ACC-EARLIER", "Invoice #": "ZZZ-EARLIER", "Date": "01/01/2024"})
+    prepared = prepare_evidence([later, earlier])
+    assert [r["Account"] for r in prepared.records] == ["ACC-EARLIER", "ACC-LATER"]
+
+
+# mutmut survivors 211, 212 (order()'s `date = parse_to_sort_date(r["Date"])`
+# replaced wholesale by None / parse_to_sort_date(None)) are covered by the
+# chronological-order tests above, and survivor 216 (`pd.isna(date)` -> `pd.
+# isna(None)` for only the first tuple element) is equivalent: the second
+# element's own, unmutated `pd.isna(date)` check already substitutes
+# `Timestamp.max` for every missing date, so the first element's boolean is
+# fully redundant for ordering purposes in every case (both dates present,
+# one missing, or both missing).
+#
+# mutmut survivor 217 (`pd.Timestamp.max if (pd.isna(date)) and False else
+# date`, always taking the `else date` branch) is also equivalent: Python's
+# tuple sort only inspects this second element when the first, unmutated
+# `pd.isna(date)` element already ties -- i.e. when comparing two records
+# that are *both* missing a date. `parse_to_sort_date` returns the single
+# `pd.NaT` sentinel (a singleton) for every unparseable value, so under the
+# mutant both such records carry the identical raw `pd.NaT` instead of the
+# identical `pd.Timestamp.max`; either way they compare as tied and fall
+# through to the next tie-break field, so the substitution's exact value
+# never changes which record sorts first.
+
+
+def test_final_order_breaks_same_date_ties_by_invoice_number():
+    record_z = bill(**{"Account": "ACC-Z", "Invoice #": "ZZZ-INV", "Date": "01/01/2024", "Tariff": "Fixed"})
+    record_a = bill(**{"Account": "ACC-A2", "Invoice #": "AAA-INV", "Date": "01/01/2024"})
+    prepared = prepare_evidence([record_z, record_a])
+    assert [r["Account"] for r in prepared.records] == ["ACC-A2", "ACC-Z"]
+
+
+def test_final_order_breaks_same_date_invoice_ties_by_source():
+    record_z = bill(
+        **{
+            "Account": "ACC-SRC-Z",
+            "Invoice #": "INV-TIE",
+            "Date": "01/01/2024",
+            "Source": "ZZZ Source",
+            "Tariff": "Fixed",
+        }
+    )
+    record_a = bill(
+        **{"Account": "ACC-SRC-A", "Invoice #": "INV-TIE", "Date": "01/01/2024", "Source": "AAA Source"}
+    )
+    prepared = prepare_evidence([record_z, record_a])
+    assert [r["Account"] for r in prepared.records] == ["ACC-SRC-A", "ACC-SRC-Z"]
+
+
+def test_duplicate_record_is_deep_copied_from_its_source_row():
+    nested = {"inner": ["original"]}
+    original = bill()
+    duplicate = bill(**{"Document Date": nested})
+    prepared = prepare_evidence([original, duplicate])
+    assert len(prepared.duplicates) == 1
+    occurrence = prepared.records[0]["Source Occurrences"][0]
+    prepared.duplicates[0]["Document Date"]["inner"].append("mutated")
+    assert occurrence["Document Date"] == {"inner": ["original"]}
+
+
+def test_duplicate_of_label_is_exact_and_names_the_kept_record():
+    original = bill()
+    duplicate = bill()
+    prepared = prepare_evidence([original, duplicate])
+    assert len(prepared.duplicates) == 1
+    kept = prepared.records[0]
+    assert prepared.duplicates[0]["Duplicate Of"] == f"{kept['Source']} · {kept['Date']} · {kept['Invoice #']}"
+
+
+def test_cancel_rebill_admitted_accumulates_rather_than_being_overwritten():
+    original = bill(**{"Cancel/Rebill Admitted": "true"})
+    duplicate = bill(**{"Cancel/Rebill Admitted": "false"})
+    prepared = prepare_evidence([original, duplicate])
+    assert prepared.records[0]["Cancel/Rebill Admitted"] is True
+
+
+def test_source_occurrences_capture_every_tracked_field_under_its_own_name():
+    original = bill(**{"Attachment Name": "attach.pdf"})
+    duplicate = bill(
+        **{
+            "Attachment Name": "attach.pdf",
+            "Original Filename": "orig.pdf",
+            "Content Hash": "hash123",
+            "Source PDF Text": "pdf text",
+            "_regex_trace": "trace-info",
+            "Source Row": "row-5",
+            "Document Date": "03/01/2024",
+            "Posting Date": "04/01/2024",
+            "First Billed Date": "05/01/2024",
+            "Original Invoice #": "ORIG-99",
+            "Document Role": "Something Else",
+            "Text Extraction": "ocr",
+            "OCR Pages": 3,
+            "OCR Minimum Confidence (%)": 88,
+            "OCR Review Required": True,
+        }
+    )
+    prepared = prepare_evidence([original, duplicate])
+    occurrence = prepared.records[0]["Source Occurrences"][0]
+    assert occurrence["Attachment Name"] == "attach.pdf"
+    assert occurrence["Original Filename"] == "orig.pdf"
+    assert occurrence["Content Hash"] == "hash123"
+    assert occurrence["Source PDF Text"] == "pdf text"
+    assert occurrence["_regex_trace"] == "trace-info"
+    assert occurrence["Source Row"] == "row-5"
+    assert occurrence["Document Date"] == "03/01/2024"
+    assert occurrence["Posting Date"] == "04/01/2024"
+    assert occurrence["First Billed Date"] == "05/01/2024"
+    assert occurrence["Original Invoice #"] == "ORIG-99"
+    assert occurrence["Document Role"] == "Something Else"
+    assert occurrence["Text Extraction"] == "ocr"
+    assert occurrence["OCR Pages"] == 3
+    assert occurrence["OCR Minimum Confidence (%)"] == 88
+    assert occurrence["OCR Review Required"] is True
+
+
+# mutmut survivors 197, 199 (`cfg.get("amalgamate_duplicates", None)` and
+# `cfg.get("amalgamate_duplicates", )`, i.e. the key's own default value
+# changed from False to None, or omitted entirely) are equivalent: the
+# default only matters when the key is absent, and the only use of this
+# value is a truthiness check (`if cfg.get(...):`). `None` and `False` are
+# both falsy, so amalgamation is skipped either way.
+def test_amalgamate_duplicates_defaults_to_off():
+    original = bill()
+    duplicate = bill()
+    duplicate["Custom Note"] = "extra-info"
+    prepared = prepare_evidence([original, duplicate])
+    assert "Custom Note" not in prepared.records[0]
+
+
+def test_amalgamate_duplicates_backfills_blank_fields_without_overwriting_real_ones():
+    original = bill(**{"Custom Note B": "original-b"})
+    original["Custom Note A"] = ""
+    duplicate = bill(**{"Custom Note B": "dup-b"})
+    duplicate["Custom Note A"] = "new-a"
+    duplicate["Custom Note C"] = ""
+    prepared = prepare_evidence([original, duplicate], {"amalgamate_duplicates": True})
+    kept = prepared.records[0]
+    assert kept["Custom Note A"] == "new-a"
+    assert kept["Custom Note B"] == "original-b"
+    assert "Custom Note C" not in kept
+
+
+def test_amalgamate_duplicates_deep_copies_a_mutable_backfilled_value():
+    nested = {"inner": ["original"]}
+    original = bill()
+    duplicate = bill(**{"Document Date": nested})
+    prepared = prepare_evidence([original, duplicate], {"amalgamate_duplicates": True})
+    kept = prepared.records[0]
+    occurrence = kept["Source Occurrences"][0]
+    kept["Document Date"]["inner"].append("mutated")
+    assert occurrence["Document Date"] == {"inner": ["original"]}
+
+
+# mutmut survivor 245 (`cast(ConfigDict, cfg)` -> `cast(None, cfg)`, the
+# type passed to prepare_evidence's final `typing.cast` call) is
+# equivalent: `cast()` is purely a static-type-checker hint and returns
+# its second argument unchanged at runtime regardless of the first, with
+# no side effects, so no test can observe a difference.
