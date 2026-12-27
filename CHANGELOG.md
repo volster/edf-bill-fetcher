@@ -209,6 +209,15 @@ semver-friendly.
     To. It also had a gap where every successful match across the whole
     run was given the same Reconciled Event ID token instead of one
     derived from the matched event's own details.
+  - `_link_account_history_formats` had no mutation-testing coverage at
+    all. It now has tests around: a New Bill history event reclassifying
+    as a Charge to match its HTML/PDF pair; two dissimilar history rows,
+    or rows differing only in Period From, Period To, a blank Source ID
+    or a null Transaction Amount, never being merged; a skipped row or a
+    skipped group of rows never blocking a later genuine merge; two
+    independent merges each getting their own distinct token; an
+    existing Reconciled Event ID in a group being adopted rather than
+    replaced; and the exact wording of the repeated-event message.
   - `normalize_record` had gaps around: a nested mutable value in the
     input record being shared with, rather than deep-copied into, the
     returned row; the HTM-source and Statement-Reconciliation paths to

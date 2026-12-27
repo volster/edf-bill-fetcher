@@ -1314,6 +1314,265 @@ def test_conflicting_corroborated_event_ids_are_not_overwritten_by_history_match
     assert [row["Reconciled Event ID"] for row in rows] == ["event-one", "event-two"]
 
 
+# ---------- mutation-testing gaps in _link_account_history_formats ----------
+
+
+def _history_row(**changes):
+    return normalize_record(
+        bill(
+            **{
+                "Posting Date": "05/02/2024",
+                "Transaction Amount (£)": 100,
+                "Balance (£)": 150,
+                "Period From": "01/01/2024",
+                "Period To": "31/01/2024",
+                **changes,
+            }
+        )
+    )
+
+
+def test_two_independent_history_merges_each_get_their_own_distinct_token():
+    pair1_htm = _history_row(
+        Account="ACC-ONE", **{"Entry Type": "Charge", "Source": "HTM Account History", "Source ID": "htm-one"}
+    )
+    pair1_pdf = _history_row(
+        Account="ACC-ONE", **{"Entry Type": "Charge", "Source": "PDF Account History", "Source ID": "pdf-one"}
+    )
+    pair2_htm = _history_row(
+        **{
+            "Account": "ACC-TWO",
+            "Entry Type": "Charge",
+            "Source": "HTM Account History",
+            "Source ID": "htm-two",
+            "Transaction Amount (£)": 200,
+            "Balance (£)": 250,
+        }
+    )
+    pair2_pdf = _history_row(
+        **{
+            "Account": "ACC-TWO",
+            "Entry Type": "Charge",
+            "Source": "PDF Account History",
+            "Source ID": "pdf-two",
+            "Transaction Amount (£)": 200,
+            "Balance (£)": 250,
+        }
+    )
+    rows = [pair1_htm, pair1_pdf, pair2_htm, pair2_pdf]
+    _link_account_history_formats(rows)
+    for row in rows:
+        assert "Reconciliation Review" not in row
+    assert pair1_htm["Reconciled Event ID"]
+    assert pair1_htm["Reconciled Event ID"] == pair1_pdf["Reconciled Event ID"]
+    assert pair1_htm["Reconciled Event ID"].startswith("history:")
+    assert pair2_htm["Reconciled Event ID"]
+    assert pair2_htm["Reconciled Event ID"] == pair2_pdf["Reconciled Event ID"]
+    assert pair1_htm["Reconciled Event ID"] != pair2_htm["Reconciled Event ID"]
+
+
+def test_new_bill_history_event_reclassifies_as_charge_to_match_its_pdf_pair():
+    htm_row = _history_row(
+        **{"Account": "ACC-NB", "Entry Type": "New Bill", "Source": "HTM Account History", "Source ID": "htm-nb"}
+    )
+    pdf_row = _history_row(
+        **{"Account": "ACC-NB", "Entry Type": "Charge", "Source": "PDF Account History", "Source ID": "pdf-nb"}
+    )
+    rows = [htm_row, pdf_row]
+    _link_account_history_formats(rows)
+    assert htm_row["Reconciled Event ID"]
+    assert htm_row["Reconciled Event ID"] == pdf_row["Reconciled Event ID"]
+
+
+def test_differing_non_new_bill_entry_types_are_never_merged():
+    row_a = _history_row(
+        **{"Account": "ACC-DIFF", "Entry Type": "Credit", "Source": "HTM Account History", "Source ID": "htm-diff"}
+    )
+    row_b = _history_row(
+        **{"Account": "ACC-DIFF", "Entry Type": "Payment", "Source": "PDF Account History", "Source ID": "pdf-diff"}
+    )
+    _link_account_history_formats([row_a, row_b])
+    assert "Reconciled Event ID" not in row_a
+    assert "Reconciled Event ID" not in row_b
+
+
+def test_a_skipped_history_row_never_blocks_a_later_merge_in_the_first_pass():
+    bad_source = _history_row(**{"Source": "Local PDF Folder"})
+    bad_identity = _history_row(**{"Account": "", "Source": "HTM Account History"})
+    bad_date = _history_row(**{"Source": "HTM Account History", "Posting Date": "not-a-date"})
+    row_a = _history_row(
+        **{"Account": "ACC-LATE", "Entry Type": "Charge", "Source": "HTM Account History", "Source ID": "htm-late"}
+    )
+    row_b = _history_row(
+        **{"Account": "ACC-LATE", "Entry Type": "Charge", "Source": "PDF Account History", "Source ID": "pdf-late"}
+    )
+    rows = [bad_source, bad_identity, bad_date, row_a, row_b]
+    _link_account_history_formats(rows)
+    assert row_a["Reconciled Event ID"]
+    assert row_a["Reconciled Event ID"] == row_b["Reconciled Event ID"]
+
+
+def test_a_skipped_history_group_never_blocks_a_later_groups_merge():
+    g1 = _history_row(**{"Account": "ACC-G1", "Source": "HTM Account History", "Source ID": "htm-g1"})
+    g2_a = _history_row(
+        **{"Account": "ACC-G2", "Source": "HTM Account History", "Source ID": "dup-g2", "Period From": "02/01/2024"}
+    )
+    g2_b = _history_row(
+        **{"Account": "ACC-G2", "Source": "PDF Account History", "Source ID": "dup-g2", "Period From": "02/01/2024"}
+    )
+    g3_a = _history_row(
+        **{
+            "Account": "ACC-G3",
+            "Source": "HTM Account History",
+            "Source ID": "g3-a",
+            "Period From": "03/01/2024",
+            "Reconciled Event ID": "token-x",
+        }
+    )
+    g3_b = _history_row(
+        **{
+            "Account": "ACC-G3",
+            "Source": "PDF Account History",
+            "Source ID": "g3-b",
+            "Period From": "03/01/2024",
+            "Reconciled Event ID": "token-y",
+        }
+    )
+    g4_a = _history_row(
+        **{"Account": "ACC-G4", "Source": "HTM Account History", "Source ID": "g4-a", "Period From": "04/01/2024"}
+    )
+    g4_b = _history_row(
+        **{"Account": "ACC-G4", "Source": "PDF Account History", "Source ID": "g4-b", "Period From": "04/01/2024"}
+    )
+    rows = [g1, g2_a, g2_b, g3_a, g3_b, g4_a, g4_b]
+    _link_account_history_formats(rows)
+    assert g4_a["Reconciled Event ID"]
+    assert g4_a["Reconciled Event ID"] == g4_b["Reconciled Event ID"]
+
+
+def test_blank_source_id_is_filtered_even_with_a_valid_account():
+    row_blank_id = _history_row(
+        **{"Account": "ACC-BLANKID", "Source": "HTM Account History", "Source ID": ""}
+    )
+    row_valid = _history_row(
+        **{"Account": "ACC-BLANKID", "Source": "PDF Account History", "Source ID": "pdf-blankid"}
+    )
+    _link_account_history_formats([row_blank_id, row_valid])
+    assert "Reconciled Event ID" not in row_blank_id
+
+
+def test_null_transaction_amount_is_filtered_even_with_a_valid_balance():
+    row1 = _history_row(
+        **{
+            "Account": "ACC-NULLAMT",
+            "Source": "HTM Account History",
+            "Source ID": "htm-nullamt1",
+            "Transaction Amount (£)": None,
+            "Period Charge (£)": None,
+        }
+    )
+    row2 = _history_row(
+        **{
+            "Account": "ACC-NULLAMT",
+            "Source": "PDF Account History",
+            "Source ID": "pdf-nullamt2",
+            "Transaction Amount (£)": None,
+            "Period Charge (£)": None,
+        }
+    )
+    _link_account_history_formats([row1, row2])
+    assert "Reconciled Event ID" not in row1
+    assert "Reconciled Event ID" not in row2
+
+
+def test_unparseable_posting_date_is_filtered_even_with_valid_amount_and_balance():
+    row1 = _history_row(
+        **{"Account": "ACC-BADDATE", "Source": "HTM Account History", "Source ID": "htm-baddate1", "Posting Date": "not-a-date"}
+    )
+    row2 = _history_row(
+        **{"Account": "ACC-BADDATE", "Source": "PDF Account History", "Source ID": "pdf-baddate2", "Posting Date": "not-a-date"}
+    )
+    _link_account_history_formats([row1, row2])
+    assert "Reconciled Event ID" not in row1
+    assert "Reconciled Event ID" not in row2
+
+
+def test_dissimilar_history_rows_are_never_merged():
+    row1 = _history_row(**{"Account": "ACC-SOLO1", "Source": "HTM Account History", "Source ID": "htm-solo1"})
+    row2 = _history_row(
+        **{
+            "Account": "ACC-SOLO2",
+            "Source": "PDF Account History",
+            "Source ID": "pdf-solo2",
+            "Posting Date": "09/09/2024",
+            "Transaction Amount (£)": 999,
+            "Balance (£)": 888,
+            "Period From": "01/05/2024",
+            "Period To": "31/05/2024",
+        }
+    )
+    _link_account_history_formats([row1, row2])
+    assert "Reconciled Event ID" not in row1
+    assert "Reconciled Event ID" not in row2
+
+
+def test_differing_period_from_is_never_merged():
+    row1 = _history_row(**{"Account": "ACC-PFROM", "Source": "HTM Account History", "Source ID": "htm-pfrom1"})
+    row2 = _history_row(
+        **{
+            "Account": "ACC-PFROM",
+            "Source": "PDF Account History",
+            "Source ID": "pdf-pfrom2",
+            "Period From": "02/01/2024",
+        }
+    )
+    _link_account_history_formats([row1, row2])
+    assert "Reconciled Event ID" not in row1
+    assert "Reconciled Event ID" not in row2
+
+
+def test_differing_period_to_is_never_merged():
+    row1 = _history_row(**{"Account": "ACC-PTO", "Source": "HTM Account History", "Source ID": "htm-pto1"})
+    row2 = _history_row(
+        **{
+            "Account": "ACC-PTO",
+            "Source": "PDF Account History",
+            "Source ID": "pdf-pto2",
+            "Period To": "30/01/2024",
+        }
+    )
+    _link_account_history_formats([row1, row2])
+    assert "Reconciled Event ID" not in row1
+    assert "Reconciled Event ID" not in row2
+
+
+def test_repeated_account_history_event_message_is_exact():
+    row1 = _history_row(**{"Account": "ACC-DUPMSG", "Source": "HTM Account History", "Source ID": "dup-msg"})
+    row2 = _history_row(**{"Account": "ACC-DUPMSG", "Source": "PDF Account History", "Source ID": "dup-msg"})
+    _link_account_history_formats([row1, row2])
+    assert row1["Reconciliation Review"] == (
+        "Repeated identical account-history events; review identity before merging"
+    )
+    assert row2["Reconciliation Review"] == row1["Reconciliation Review"]
+    assert "Reconciled Event ID" not in row1
+
+
+def test_an_existing_event_id_in_the_group_is_adopted_not_replaced():
+    row_with_id = _history_row(
+        **{
+            "Account": "ACC-ADOPT",
+            "Source": "HTM Account History",
+            "Source ID": "htm-adopt",
+            "Reconciled Event ID": "existing-token",
+        }
+    )
+    row_without_id = _history_row(
+        **{"Account": "ACC-ADOPT", "Source": "PDF Account History", "Source ID": "pdf-adopt"}
+    )
+    _link_account_history_formats([row_with_id, row_without_id])
+    assert row_without_id["Reconciled Event ID"] == "existing-token"
+
+
 def test_prepared_dataframe_is_detached_from_accepted_records():
     prepared = prepare_evidence([bill()])
     frame = prepared.frame
