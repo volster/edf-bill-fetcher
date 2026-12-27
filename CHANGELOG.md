@@ -242,6 +242,12 @@ semver-friendly.
     subject to the `analysis_min` threshold like other bills; and the
     unparseable-date warning not being attributed to its immediate
     caller (its stacklevel).
+  - `balance_frame` had no coverage at all, direct or indirect. It now
+    has tests around: the legacy "bare balance series" input shape
+    (an `Amount (£)`-only frame with no Entry Type, Amount Kind or
+    Balance (£) columns) being recognised, and the presence of any one
+    of those three columns correctly preventing that rewrite; and the
+    returned frame never exposing a raw index column.
   - `normalize_record` had gaps around: a nested mutable value in the
     input record being shared with, rather than deep-copied into, the
     returned row; the HTM-source and Statement-Reconciliation paths to

@@ -3,6 +3,7 @@
 import copy
 from decimal import Decimal
 
+import pandas as pd
 import pytest
 
 from edf_bill_fetcher.helpers.identity import account_key
@@ -13,6 +14,7 @@ from edf_bill_fetcher.processors.preparation import (
     _link_account_history_formats,
     _link_statement_observations,
     _same_event,
+    balance_frame,
     money,
     normalize_record,
     prepare_evidence,
@@ -2246,3 +2248,53 @@ def test_amalgamate_duplicates_deep_copies_a_mutable_backfilled_value():
 # equivalent: `cast()` is purely a static-type-checker hint and returns
 # its second argument unchanged at runtime regardless of the first, with
 # no side effects, so no test can observe a difference.
+
+
+# ---------- mutation-testing gaps in balance_frame ----------
+
+
+def test_a_bare_balance_series_with_only_amount_column_is_recognized():
+    df = pd.DataFrame({"Date": ["01/01/2024"], "Amount (£)": [100.0]})
+    result = balance_frame(df)
+    assert len(result) == 1
+    assert result.iloc[0]["Balance (£)"] == 100.0
+
+
+def test_presence_of_entry_type_column_prevents_the_bare_series_rewrite():
+    df = pd.DataFrame({"Date": ["01/01/2024"], "Entry Type": ["Payment"], "Amount (£)": [100.0]})
+    result = balance_frame(df)
+    assert len(result) == 0
+
+
+def test_presence_of_amount_kind_column_prevents_the_bare_series_rewrite():
+    df = pd.DataFrame({"Date": ["01/01/2024"], "Amount Kind": ["Transaction"], "Amount (£)": [100.0]})
+    result = balance_frame(df)
+    assert len(result) == 0
+
+
+def test_presence_of_balance_column_prevents_the_bare_series_rewrite():
+    df = pd.DataFrame({"Date": ["01/01/2024"], "Balance (£)": [None], "Amount (£)": [100.0]})
+    result = balance_frame(df)
+    assert len(result) == 0
+
+
+def test_balance_frame_never_exposes_a_raw_index_column():
+    df = pd.DataFrame({"Date": ["01/01/2024"], "Amount (£)": [100.0]})
+    result = balance_frame(df)
+    assert "index" not in result.columns
+
+
+# mutmut survivor 46 (`sort_values(kind="stable")` -> `kind="STABLE"`) is
+# equivalent for the same reason documented for analysis_frame's own
+# identical mutation: numpy resolves the `kind` string case-insensitively
+# by its first letter.
+def test_balance_frame_sort_is_stable_for_rows_sharing_the_same_date():
+    df = pd.DataFrame(
+        {
+            "Date": ["01/01/2024"] * 50,
+            "Account": [f"ACC-{i}" for i in range(50)],
+            "Amount (£)": [100.0] * 50,
+        }
+    )
+    result = balance_frame(df)
+    assert result["Account"].tolist() == [f"ACC-{i}" for i in range(50)]
