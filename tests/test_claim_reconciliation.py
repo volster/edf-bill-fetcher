@@ -184,6 +184,16 @@ def test_group_digest_defaults_a_missing_needs_review_key_to_false():
     assert group_digest(items, ledger_explicit, g) == group_digest(items, ledger_missing, g)
 
 
+# mutmut survivors 43, 44, 48, 49, 50, 51, 52, 53, 60, 61, 69, 70 in
+# group_digest (renaming one of the payload dict's own key literals, e.g.
+# "group" -> "GROUP" or "position" -> "XXpositionXX") are equivalent:
+# group_digest's result is only ever compared for equality against another
+# group_digest call, never inspected for its own structure or content, and
+# a uniform rename of one of these keys changes both sides of any such
+# comparison identically. It can never turn an otherwise-equal pair of
+# digests unequal, or vice versa, so no black-box test can observe it.
+
+
 def test_replacement_history_is_consolidated_once_without_deducting_cancellation_twice():
     items, ledger = evidence()
     original = copy.deepcopy(items)
