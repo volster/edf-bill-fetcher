@@ -169,6 +169,15 @@ semver-friendly.
     rest of the batch instead of moving on, the issue-date boundary
     wrongly rejecting a same-day original, and two candidates sharing a
     scope but differing only by Invoice # not being flagged ambiguous.
+  - `review_inputs` had further gaps, on top of an earlier pass's
+    before/after/reason coverage, around the Excel-reimport verification
+    auto-reset only touching rows whose record or inclusion actually
+    changed, the review-status/revision/dispute-position/claim-
+    reconciliation audit trails each tracking rows added to or dropped
+    from their respective previous state (not just rows present in both),
+    the aware-UTC timestamp on every history entry, the persisted
+    imported-workbook path, and a cached `records` blob from an older
+    import being dropped rather than carried forward.
 
 ### Changed
 
