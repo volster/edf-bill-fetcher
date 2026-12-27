@@ -888,11 +888,146 @@ def test_two_same_scope_candidates_with_different_invoice_numbers_are_ambiguous(
     assert final_row["Original Invoice #"] == "INV-FINAL"
 
 
-# Two real mutmut survivors for _link_statement_observations are not
+def test_same_lines_ambiguity_check_distinguishes_differing_raw_account_text():
+    """Two historical lines whose Account normalizes to the same scope but
+    differ in raw text are not the same statement line -- the ambiguity
+    check must still compare the raw Account field, not just scope."""
+    row = normalize_record(
+        bill(
+            **{
+                "Account": "A-EXAMPLE",
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+                "Source ID": "statement-same-account",
+            }
+        )
+    )
+    other = normalize_record(
+        bill(
+            **{
+                "Account": "A EXAMPLE",
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+                "Source ID": "statement-same-account",
+            }
+        )
+    )
+    _link_statement_observations([row, other])
+    assert "Reconciliation Review" not in row
+    assert "Reconciliation Review" not in other
+
+
+def test_same_lines_ambiguity_check_distinguishes_differing_period_from():
+    row = normalize_record(
+        bill(
+            **{
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+                "Source ID": "statement-period-from",
+                "Period From": "01/01/2024",
+            }
+        )
+    )
+    other = normalize_record(
+        bill(
+            **{
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+                "Source ID": "statement-period-from",
+                "Period From": "02/01/2024",
+            }
+        )
+    )
+    _link_statement_observations([row, other])
+    assert "Reconciliation Review" not in row
+    assert "Reconciliation Review" not in other
+
+
+def test_same_lines_ambiguity_check_distinguishes_differing_period_to():
+    row = normalize_record(
+        bill(
+            **{
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+                "Source ID": "statement-period-to",
+                "Period To": "30/01/2024",
+            }
+        )
+    )
+    other = normalize_record(
+        bill(
+            **{
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+                "Source ID": "statement-period-to",
+                "Period To": "31/01/2024",
+            }
+        )
+    )
+    _link_statement_observations([row, other])
+    assert "Reconciliation Review" not in row
+    assert "Reconciliation Review" not in other
+
+
+def test_reconciled_event_id_is_distinct_per_matched_event():
+    """Two unrelated successful matches must get different Reconciled Event
+    IDs rather than a constant token that ignores which original matched."""
+    original_a = normalize_record(bill(**{"Account": "ACC-A", "Invoice #": "INV-A"}))
+    historical_a = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-A",
+                "Invoice #": "INV-A",
+                "Source": "HTM Account History",
+                "Source ID": "statement-a",
+                "Entry Type": "New Bill",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+            }
+        )
+    )
+    original_b = normalize_record(bill(**{"Account": "ACC-B", "Invoice #": "INV-B"}))
+    historical_b = normalize_record(
+        bill(
+            **{
+                "Account": "ACC-B",
+                "Invoice #": "INV-B",
+                "Source": "HTM Account History",
+                "Source ID": "statement-b",
+                "Entry Type": "New Bill",
+                "Document Role": "Historical account statement",
+                "Date": "N/A",
+                "Document Date": "01/04/2024",
+            }
+        )
+    )
+    rows = [original_a, historical_a, original_b, historical_b]
+    _link_statement_observations(rows)
+    assert historical_a["Reconciled Event ID"]
+    assert historical_b["Reconciled Event ID"]
+    assert historical_a["Reconciled Event ID"] != historical_b["Reconciled Event ID"]
+
+
+# Three real mutmut survivors for _link_statement_observations are not
 # covered: replacing the HTM-skip's `original.get("Source", "")` default
-# with `None`, or dropping the default entirely. Both defaults coerce to a
-# string that never starts with "HTM" when the key is absent, so there is
-# no input on which the two behave differently -- this pair is equivalent.
+# with `None`, dropping the default entirely, or replacing it with a
+# non-empty placeholder string. All of these coerce to a string that never
+# starts with "HTM" when the key is absent, so there is no input on which
+# any of them behave differently from the real default -- this group is
+# equivalent.
 
 
 def test_normalize_record_deep_copies_nested_structures():

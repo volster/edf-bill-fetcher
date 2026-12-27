@@ -202,6 +202,13 @@ semver-friendly.
     fully already claimed being skipped without losing a later one; and
     a missing or unparseable `as_of` valuation date falling back to
     today's date rather than crashing.
+  - `_link_statement_observations`'s repeated-statement-line ambiguity
+    check had gaps around: two historical lines whose Account normalizes
+    to the same scope but differs in raw text being wrongly treated as
+    the same line; and the same for a differing Period From or Period
+    To. It also had a gap where every successful match across the whole
+    run was given the same Reconciled Event ID token instead of one
+    derived from the matched event's own details.
   - `normalize_record` had gaps around: a nested mutable value in the
     input record being shared with, rather than deep-copied into, the
     returned row; the HTM-source and Statement-Reconciliation paths to
