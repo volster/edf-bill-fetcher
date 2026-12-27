@@ -178,6 +178,28 @@ semver-friendly.
     the aware-UTC timestamp on every history entry, the persisted
     imported-workbook path, and a cached `records` blob from an older
     import being dropped rather than carried forward.
+  - `estimate_compensation` and its `_credit_episodes` helper
+    (compensation estimates) had gaps around: an invalid `credit_hold_days`
+    raising the documented error rather than crashing; a second,
+    independent credit episode starting its interest, accrued-day count
+    and peak balance cleanly rather than carrying over state from a
+    closed one; a credit episode spanning several ledger rows summing
+    the days accrued across every segment; a balance landing on exactly
+    zero or a small positive fraction correctly closing an open episode
+    and starting a fresh one, rather than being mistaken for a
+    continuation; a blank mid-episode row (no Balance or Transaction
+    Amount) preserving the carried balance instead of wiping it; interest
+    accruing on a 365-day year and every reported amount keeping its
+    cents rather than being truncated to a whole pound; the exact
+    `legal_basis` wording on both a credit-hold-interest row and a
+    back-billing-excess row; two independent accounts each keeping their
+    own back-billing-excess row, in first-seen order, even when the
+    configured interest rate is the default no-op zero; a rebilling
+    killer recognised only via the reversal-credit signal still
+    dominating (excluding) the invoice it killed; and several back-billing
+    invoices over an overlapping period each allocating only their
+    marginal, not-yet-claimed unlawful charge, including one that is
+    fully already claimed being skipped without losing a later one.
 
 ### Changed
 
