@@ -247,6 +247,18 @@ semver-friendly.
     or whose Date cannot be parsed, not aborting the search for a later,
     valid one, including a candidate dated in ISO rather than
     day/month/year format.
+  - The claim-reconciliation input validators had gaps around: the exact
+    length boundary and default limit for free text fields, and the
+    exact wording of their error messages, including when a field is
+    merely too long versus actually required; the exact wording of the
+    invalid-digest and invalid-money error messages, and the upper
+    bound on an accepted money value; a group's account scope excluding
+    a bill with no account rather than recording it as a blank entry; a
+    single-day billing period still counting as a valid period; and two
+    groups' periods still being treated as overlapping when one period
+    sits entirely inside the other, or the two periods merely touch at
+    a shared boundary day, and a shared meter still confirming an
+    account link between two groups with different accounts.
 
 ### Changed
 

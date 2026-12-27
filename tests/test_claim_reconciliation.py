@@ -349,6 +349,7 @@ def test_linking_accounts_needs_a_shared_supply_and_explicit_evidence_reason():
         ("reason", "", "text of at most"),
         ("title", "", "text of at most"),
         ("title", "x" * 201, "text of at most"),
+        ("source_digest", "not-a-digest", "Invalid reconciliation evidence digest"),
     ],
 )
 def test_bad_claim_inputs_are_rejected(field, value, message):
@@ -742,3 +743,135 @@ def test_an_iso_formatted_date_can_still_establish_the_observed_balance():
 # the final result; for 461, `money_text()` round-trips an int `0` through
 # `parse_money()` identically to a `Decimal("0.00")`, so even an empty
 # `ready_groups` produces the same formatted "0.00" either way.
+
+
+# ---------- mutation-testing gaps in _text, _digest, _money, _period, _scope, _potential_overlap ----------
+
+
+def test_account_link_reason_cannot_exceed_four_thousand_characters():
+    items, ledger = evidence()
+    with pytest.raises(ValueError, match="text of at most"):
+        group(items, ledger, account_link_reason="x" * 4001)
+
+
+def test_account_link_reason_of_exactly_four_thousand_characters_is_allowed():
+    items, ledger = evidence()
+    claim = group(items, ledger, account_link_reason="x" * 4000)
+    assert claim["account_link_reason"] == "x" * 4000
+
+
+def test_a_too_long_non_required_text_names_no_nonempty_requirement():
+    items, ledger = evidence()
+    with pytest.raises(ValueError, match=r"^Enter text of at most 4000 characters$"):
+        group(items, ledger, account_link_reason="x" * 4001)
+
+
+def test_a_required_empty_text_names_the_nonempty_requirement_exactly():
+    items, ledger = evidence()
+    with pytest.raises(ValueError, match=r"^Enter nonempty text of at most 4000 characters$"):
+        group(items, ledger, credits=[{**credit("10"), "reason": ""}])
+
+
+def test_invalid_digest_message_is_exact():
+    items, ledger = evidence()
+    with pytest.raises(ValueError, match=r"^Invalid reconciliation evidence digest$"):
+        group(items, ledger, source_digest="not-a-digest")
+
+
+def test_a_money_value_of_exactly_one_trillion_is_allowed():
+    items, ledger = evidence()
+    claim = group(items, ledger, reduction="1000000000000.00", challenged="1000000000000.00")
+    assert claim["reduction"] == "1000000000000.00"
+
+
+def test_invalid_money_message_is_exact():
+    items, ledger = evidence()
+    with pytest.raises(
+        ValueError,
+        match=r"^Enter non-negative money with at most two decimal places, without currency symbols$",
+    ):
+        group(items, ledger, reduction=-1)
+
+
+def test_scope_excludes_a_row_with_no_account_rather_than_a_blank_entry():
+    items, ledger = evidence()
+    items[1]["record"]["Account"] = ""
+    ledger = make_ledger(items)
+    claim = group(items, ledger)
+    model = reconcile(items, ledger, [claim])
+    assert model["groups"][0]["scope"]["accounts"] == ["EXAMPLE"]
+
+
+def test_a_single_day_period_is_still_a_valid_period_not_unknown():
+    items, ledger = evidence(("a", "d"))
+    items[0]["record"]["Period From"] = items[0]["record"]["Period To"] = "15/01/2024"
+    ledger = make_ledger(items)
+    group_a = group(items, ledger, members=("a",))
+    group_b = group(items, ledger, "C2", ("d",))
+    model = reconcile(items, ledger, [group_a, group_b])
+    assert model["overlaps"] == []
+
+
+def test_overlap_check_treats_a_shared_meter_as_confirming_the_account_link():
+    items = _multi_account_items("M1", "M1", "Electricity", "Electricity")
+    items[1]["record"]["Period From"] = "01/02/2024"
+    items[1]["record"]["Period To"] = "29/02/2024"
+    ledger = make_ledger(items)
+    group_a = group(items, ledger, members=("a",))
+    group_b = group(items, ledger, "C2", ("b",))
+    model = reconcile(items, ledger, [group_a, group_b])
+    assert model["overlaps"] == []
+
+
+def test_a_period_entirely_inside_another_still_counts_as_overlapping():
+    items, ledger = evidence(("a", "d"))
+    items[0]["record"]["Period From"], items[0]["record"]["Period To"] = "01/01/2024", "31/01/2024"
+    items[3]["record"]["Period From"], items[3]["record"]["Period To"] = "15/01/2024", "20/01/2024"
+    ledger = make_ledger(items)
+    group_a = group(items, ledger, members=("a",))
+    group_b = group(items, ledger, "C2", ("d",))
+    model = reconcile(items, ledger, [group_a, group_b])
+    pairs = {tuple(o["groups"]) for o in model["overlaps"]}
+    assert ("C1", "C2") in pairs
+
+
+def test_a_period_that_fully_contains_another_still_counts_as_overlapping():
+    items, ledger = evidence(("a", "d"))
+    items[0]["record"]["Period From"], items[0]["record"]["Period To"] = "15/01/2024", "20/01/2024"
+    items[3]["record"]["Period From"], items[3]["record"]["Period To"] = "01/01/2024", "31/01/2024"
+    ledger = make_ledger(items)
+    group_a = group(items, ledger, members=("a",))
+    group_b = group(items, ledger, "C2", ("d",))
+    model = reconcile(items, ledger, [group_a, group_b])
+    pairs = {tuple(o["groups"]) for o in model["overlaps"]}
+    assert ("C1", "C2") in pairs
+
+
+def test_periods_touching_at_a_single_shared_day_still_count_as_overlapping():
+    items, ledger = evidence(("a", "d"))
+    items[0]["record"]["Period From"], items[0]["record"]["Period To"] = "01/01/2024", "31/01/2024"
+    items[3]["record"]["Period From"], items[3]["record"]["Period To"] = "31/01/2024", "29/02/2024"
+    ledger = make_ledger(items)
+    group_a = group(items, ledger, members=("a",))
+    group_b = group(items, ledger, "C2", ("d",))
+    model = reconcile(items, ledger, [group_a, group_b])
+    pairs = {tuple(o["groups"]) for o in model["overlaps"]}
+    assert ("C1", "C2") in pairs
+
+
+# mutmut survivor _money-5 (`isinstance(value, bool) or not isinstance(value,
+# (int, float, str, Decimal))` -> the `or` became `and`) is equivalent: bool
+# is a subclass of int, so for any bool input the mutated condition is always
+# false regardless of the right-hand clause, and for any non-bool input it is
+# always false too (`False and anything`) -- in every case the function falls
+# through to `Decimal(str(value))`, which itself raises `InvalidOperation` for
+# every value this guard was meant to catch (booleans, lists, dicts, objects
+# all fail to parse as a Decimal via their str()), so the final raised
+# ValueError is identical either way.
+#
+# mutmut survivor _potential_overlap-93 (`if before and after` -> `or`) is
+# equivalent: this filter only runs after the preceding
+# `any(period is None for period in periods_a + periods_b)` check has already
+# returned "unknown_periods" for any None period, so by this point every
+# `before`/`after` is a non-empty two-date tuple and therefore always truthy
+# -- `and` and `or` agree on every reachable input.
