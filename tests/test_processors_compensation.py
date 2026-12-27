@@ -118,6 +118,28 @@ def test_credit_hold_interest_beyond_hold_window() -> None:
     assert len(rows) == 1  # No second interest charge for the same episode.
 
 
+def test_missing_as_of_falls_back_to_today_rather_than_crashing() -> None:
+    """Dropping the `as_of` config key still produces a valuation date, not None."""
+    df = pd.DataFrame(
+        [_record("KCR-0001", "01 Feb 2026", -100.00, "01 Jan 2026", "31 Jan 2026")]
+    )
+    rows = estimate_compensation(df, config={"credit_interest_rate": 0.02})
+    hold_rows = [r for r in rows if r["category"] == "credit_hold_interest"]
+    assert len(hold_rows) == 1
+    assert hold_rows[0]["days"] > 0
+
+
+def test_unparseable_as_of_falls_back_to_today_rather_than_crashing() -> None:
+    """An `as_of` value that fails to parse is treated the same as a missing one."""
+    df = pd.DataFrame(
+        [_record("KCR-0001", "01 Feb 2026", -100.00, "01 Jan 2026", "31 Jan 2026")]
+    )
+    rows = estimate_compensation(df, config={"as_of": "not-a-date", "credit_interest_rate": 0.02})
+    hold_rows = [r for r in rows if r["category"] == "credit_hold_interest"]
+    assert len(hold_rows) == 1
+    assert hold_rows[0]["days"] > 0
+
+
 # ---------- late-credit interest ----------
 
 

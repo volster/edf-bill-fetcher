@@ -199,7 +199,9 @@ semver-friendly.
     dominating (excluding) the invoice it killed; and several back-billing
     invoices over an overlapping period each allocating only their
     marginal, not-yet-claimed unlawful charge, including one that is
-    fully already claimed being skipped without losing a later one.
+    fully already claimed being skipped without losing a later one; and
+    a missing or unparseable `as_of` valuation date falling back to
+    today's date rather than crashing.
   - `normalize_record` had gaps around: a nested mutable value in the
     input record being shared with, rather than deep-copied into, the
     returned row; the HTM-source and Statement-Reconciliation paths to
