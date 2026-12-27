@@ -418,3 +418,327 @@ def test_missing_or_conflicting_balance_observations_do_not_turn_into_zero():
     entry = reconcile(items, ledger, [claim])["ledgers"][0]
     assert entry["observed_balance"] is None
     assert entry["illustrative_balance"] is None
+
+
+# ---------- mutation-testing gaps in build_reconciliation ----------
+
+
+def _multi_account_items(meter_a, meter_b, fuel_a, fuel_b):
+    base = {
+        "Entry Type": "New Bill",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Date": "01/02/2024",
+        "Period Charge (£)": 100,
+        "Transaction Amount (£)": 100,
+        "Balance (£)": 150,
+    }
+    return [
+        {
+            "id": "a",
+            "included": True,
+            "record": {**base, "Account": "A-EXAMPLE", "Meter": meter_a, "Fuel": fuel_a, "Invoice #": "A1"},
+        },
+        {
+            "id": "b",
+            "included": True,
+            "record": {**base, "Account": "B-OTHER", "Meter": meter_b, "Fuel": fuel_b, "Invoice #": "B1"},
+        },
+    ]
+
+
+def _link_reason_issue(meter_a="M1", meter_b="M1", fuel_a="Electricity", fuel_b="Electricity"):
+    items = _multi_account_items(meter_a, meter_b, fuel_a, fuel_b)
+    ledger = make_ledger(items)
+    claim = group(
+        items,
+        ledger,
+        members=("a", "b"),
+        account_link_reason="Shared supply confirmed by engineer visit",
+    )
+    model = reconcile(items, ledger, [claim])
+    return model["groups"][0]["issues"]
+
+
+def test_differing_fuel_alone_still_requires_the_account_link_reason_check():
+    issues = _link_reason_issue(fuel_b="Gas")
+    assert (
+        "Linking accounts needs a shared known meter/fuel and an explicit source-backed account-link reason."
+        in issues
+    )
+
+
+def test_differing_meter_alone_still_requires_the_account_link_reason_check():
+    issues = _link_reason_issue(meter_b="M2")
+    assert (
+        "Linking accounts needs a shared known meter/fuel and an explicit source-backed account-link reason."
+        in issues
+    )
+
+
+def test_one_row_missing_its_fuel_alone_still_requires_the_account_link_reason_check():
+    issues = _link_reason_issue(fuel_b="")
+    assert (
+        "Linking accounts needs a shared known meter/fuel and an explicit source-backed account-link reason."
+        in issues
+    )
+
+
+def test_a_changed_group_evidence_is_flagged_stale():
+    items, ledger = evidence()
+    claim = group(items, ledger)
+    claim["source_digest"] = "0" * 64
+    model = reconcile(items, ledger, [claim])
+    assert model["groups"][0]["needs_review"]
+    assert (
+        "The group or its evidence changed; verify and save the group again."
+        in model["groups"][0]["issues"]
+    )
+
+
+def test_excluded_member_bill_names_its_invoice_number():
+    items, ledger = evidence()
+    claim = group(items, ledger)
+    items[1]["included"] = False
+    ledger = make_ledger(items)
+    model = reconcile(items, ledger, [claim])
+    assert "Excluded bill: REPLACEMENT." in model["groups"][0]["issues"]
+
+
+def test_member_bill_without_a_challenged_position_names_its_invoice_number():
+    items, ledger = evidence(active=("a",))
+    claim = group(items, ledger)
+    model = reconcile(items, ledger, [claim])
+    assert "Bill REPLACEMENT needs a current challenged position." in model["groups"][0]["issues"]
+
+
+def test_credit_allocations_for_the_same_row_accumulate_before_checking_the_limit():
+    items, ledger = evidence()
+    items[2]["record"]["Transaction Amount (£)"] = -70
+    ledger = make_ledger(items)
+    claim = group(
+        items,
+        ledger,
+        credits=[
+            credit("50", "cancellation_offset"),
+            credit("30", "already_applied_relief"),
+        ],
+    )
+    model = reconcile(items, ledger, [claim])
+    assert any(
+        "exceeds an included, known negative transaction" in issue
+        for issue in model["groups"][0]["issues"]
+    )
+
+
+
+def test_excess_credit_allocation_names_its_invoice_number():
+    items, ledger = evidence()
+    claim = group(items, ledger, credits=[credit("101")])
+    model = reconcile(items, ledger, [claim])
+    assert (
+        "Credit allocation for CREDIT exceeds an included, known negative transaction."
+        in model["groups"][0]["issues"]
+    )
+
+
+def test_a_non_negative_actual_transaction_blocks_credit_allocation_even_when_small():
+    items, ledger = evidence()
+    items[2]["record"]["Transaction Amount (£)"] = 0.5
+    ledger = make_ledger(items)
+    claim = group(items, ledger, credits=[credit("0.10")])
+    model = reconcile(items, ledger, [claim])
+    assert (
+        "Credit allocation for CREDIT exceeds an included, known negative transaction."
+        in model["groups"][0]["issues"]
+    )
+    assert (
+        "This credit has been allocated more than once across reviewed groups; reconcile its total use."
+        in model["groups"][0]["issues"]
+    )
+
+
+def test_relief_and_cancellation_offsets_each_accumulate_across_several_credits():
+    items, ledger = evidence()
+    items.append(
+        {
+            "id": "e",
+            "included": True,
+            "record": {**items[2]["record"], "Invoice #": "CREDIT2", "Transaction Amount (£)": -100},
+        }
+    )
+    ledger = make_ledger(items)
+    claim = group(
+        items,
+        ledger,
+        credits=[
+            credit("20", "already_applied_relief", row_id="c"),
+            credit("30", "already_applied_relief", row_id="e"),
+            credit("15", "cancellation_offset", row_id="c"),
+            credit("25", "cancellation_offset", row_id="e"),
+        ],
+    )
+    model = reconcile(items, ledger, [claim])
+    assert model["groups"][0]["relief_received"] == "50.00"
+    assert model["groups"][0]["cancellation_offsets"] == "40.00"
+
+
+def test_relief_exactly_equal_to_the_reduction_is_fully_spent_not_excess():
+    items, ledger = evidence()
+    claim = group(items, ledger, reduction="50.00", credits=[credit("50", "already_applied_relief")])
+    model = reconcile(items, ledger, [claim])
+    assert (
+        "Relief already received exceeds this group's proposed reduction."
+        not in model["groups"][0]["issues"]
+    )
+    assert model["groups"][0]["further_reduction"] == "0.00"
+
+
+def test_relief_exceeding_the_reduction_is_flagged_exactly():
+    items, ledger = evidence()
+    claim = group(items, ledger, reduction="50.00", credits=[credit("60", "already_applied_relief")])
+    model = reconcile(items, ledger, [claim])
+    assert (
+        "Relief already received exceeds this group's proposed reduction."
+        in model["groups"][0]["issues"]
+    )
+
+
+def test_a_draft_group_is_flagged_and_named_exactly():
+    items, ledger = evidence()
+    claim = group(items, ledger, status="draft")
+    model = reconcile(items, ledger, [claim])
+    assert "Group is still a draft." in model["groups"][0]["issues"]
+
+
+def test_a_withdrawn_group_is_excluded_from_overlap_and_readiness_checks():
+    items, ledger = evidence()
+    group1 = group(items, ledger, "C1", ("a", "b"))
+    group2 = group(items, ledger, "C2", ("a", "b"), status="withdrawn")
+    model = reconcile(items, ledger, [group1, group2])
+    assert model["ready"]
+    assert not model["overlaps"]
+
+
+def test_a_doubly_allocated_credit_marks_the_group_not_ready_exactly():
+    items, ledger = evidence(("a", "d"))
+    a = group(items, ledger, members=("a",), credits=[credit("70", "already_applied_relief")])
+    b = group(items, ledger, "C2", ("d",), credits=[credit("50", "already_applied_relief")])
+    model = reconcile(items, ledger, [a, b])
+    assert all(g["ready"] is False for g in model["groups"])
+    assert all(
+        "This credit has been allocated more than once across reviewed groups; reconcile its total use."
+        in g["issues"]
+        for g in model["groups"]
+    )
+
+
+def test_a_non_overlapping_pair_does_not_abort_checking_a_later_overlapping_one():
+    items, ledger = evidence(("a", "b", "d"))
+    group_a = group(items, ledger, "A", ("a",))
+    group_b = group(items, ledger, "B", ("d",))
+    group_c = group(items, ledger, "C", ("b",))
+    model = reconcile(items, ledger, [group_a, group_b, group_c])
+    pairs = {tuple(o["groups"]) for o in model["overlaps"]}
+    assert ("A", "C") in pairs
+
+
+def test_overlap_decision_reason_defaults_to_empty_and_is_carried_through_when_set():
+    items, ledger = evidence()
+    a, b = group(items, ledger, members=("a",)), group(items, ledger, "C2", ("b",))
+    blocked = reconcile(items, ledger, [a, b])
+    assert blocked["overlaps"][0]["reason"] == ""
+    decision = {
+        "groups": ["C1", "C2"],
+        "reason": "Distinct specifically identified charge lines; their source allocations are separate",
+        "source_digest": separation_digest(items, ledger, a, b),
+    }
+    resolved = reconcile(items, ledger, [a, b], [decision])
+    assert resolved["overlaps"][0]["reason"] == (
+        "Distinct specifically identified charge lines; their source allocations are separate"
+    )
+
+
+def test_shared_document_overlap_message_names_both_groups_in_order():
+    items, ledger = evidence(("a",))
+    a, b = group(items, ledger, members=("a",)), group(items, ledger, "C2", ("a",))
+    model = reconcile(items, ledger, [a, b])
+    assert "Groups C1 and C2 share a document; merge or reassign it." in model["groups"][0]["issues"]
+
+
+def test_overlapping_period_message_names_both_groups_in_order():
+    items, ledger = evidence()
+    a, b = group(items, ledger, members=("a",)), group(items, ledger, "C2", ("b",))
+    model = reconcile(items, ledger, [a, b])
+    assert (
+        "Potential overlap between C1 and C2; merge them or substantiate separate charges."
+        in model["groups"][0]["issues"]
+    )
+
+
+def test_an_excluded_candidate_does_not_abort_checking_later_ones():
+    items, ledger = evidence()
+    items.insert(
+        0,
+        {
+            "id": "zzz",
+            "included": False,
+            "record": {**items[0]["record"], "Invoice #": "EXCLUDED", "Balance (£)": 999},
+        },
+    )
+    ledger = make_ledger(items)
+    claim = group(items, ledger)
+    model = reconcile(items, ledger, [claim])
+    assert model["ledgers"][0]["observed_balance"] == "270.00"
+
+
+def test_an_unparseable_date_does_not_abort_checking_later_candidates():
+    items, ledger = evidence()
+    items.insert(
+        0,
+        {
+            "id": "zzz",
+            "included": True,
+            "record": {**items[0]["record"], "Invoice #": "BADDATE", "Date": "not-a-date", "Balance (£)": 999},
+        },
+    )
+    ledger = make_ledger(items)
+    claim = group(items, ledger)
+    model = reconcile(items, ledger, [claim])
+    assert model["ledgers"][0]["observed_balance"] == "270.00"
+
+
+def test_an_iso_formatted_date_can_still_establish_the_observed_balance():
+    items, ledger = evidence()
+    items[1]["record"]["Date"] = "2024-02-02"
+    ledger = make_ledger(items)
+    claim = group(items, ledger)
+    model = reconcile(items, ledger, [claim])
+    assert model["ledgers"][0]["observed_balance"] == "270.00"
+
+
+# mutmut survivor 187 (`Entry Type not in BILLS | {"Credit"} or not
+# indexed[key]["included"]` -> the `or` joining these two clauses became
+# `and`) is equivalent: `build_reconciliation` calls `validate_state` on
+# the very same `items` as its first statement, and that call already
+# rejects any credit whose row_id's Entry Type is outside
+# `BILLS | {"Credit"}` -- by the time this redundant re-check runs, every
+# credit's Entry Type is already known-good, so the first clause is
+# always false and the `or`/`and` distinction never fires.
+#
+# mutmut survivors 203, 322 (the per-group and cross-group `actual >= 0` ->
+# `actual > 0` boundary) are equivalent: the only value where `>= 0` and
+# `> 0` disagree is `actual == 0` exactly, and at that value `abs(actual)`
+# is `0`, so the sibling `allocated/sum(...) > abs(actual)` disjunct in the
+# same condition is already true for any credit amount -- credits must be
+# strictly positive (`validate_state` rejects a zero or negative amount),
+# so that disjunct always fires regardless of this boundary's own value.
+#
+# mutmut survivors 327, 461 (`sum(generator, Decimal("0"))` /
+# `sum(generator, Decimal("0.00"))` -> the explicit start value dropped,
+# falling back to Python's own default of the int `0`) are equivalent:
+# for 327 the generator is never empty (a key only appears in `allocations`
+# once something has been appended to it), so the start value is never
+# the final result; for 461, `money_text()` round-trips an int `0` through
+# `parse_money()` identically to a `Decimal("0.00")`, so even an empty
+# `ready_groups` produces the same formatted "0.00" either way.

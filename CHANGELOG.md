@@ -221,6 +221,32 @@ semver-friendly.
     the "Extracted" Unit Rate Basis fallback, and that fallback actually
     filling a missing rate under both its output keys; and % Change
     always being reset to None under its own exact key.
+  - `build_reconciliation` had gaps around: a multi-account link needing
+    a shared meter/fuel and an account-link reason still being required
+    when only one of the meter or fuel actually differs, or when only
+    one row of a pair is missing its meter or fuel; a changed group
+    being flagged stale; an excluded member bill or one without a
+    current challenged position naming its own invoice number; credit
+    allocations against the same transaction accumulating before their
+    limit is checked, rather than being checked independently per
+    allocation; a transaction that is no longer negative blocking a
+    credit allocation against it even when the credit itself is too
+    small to otherwise exceed it; relief received and cancellation
+    offsets each accumulating across several credits rather than only
+    keeping the last one; relief exactly equal to, or in excess of, the
+    proposed reduction; a draft group being flagged by its exact status
+    and message; a withdrawn group being excluded from overlap and
+    readiness checks, not merely left unready itself; a credit allocated
+    across more than one reviewed group marking those groups not ready
+    with the literal `False`, not some other falsy value; a
+    non-overlapping group pair not aborting the check for a later,
+    actually overlapping pair; an overlap decision's reason being
+    carried through exactly, including its empty default; the
+    shared-document and overlapping-period messages naming both groups
+    in the right order; and a ledger balance candidate that is excluded,
+    or whose Date cannot be parsed, not aborting the search for a later,
+    valid one, including a candidate dated in ISO rather than
+    day/month/year format.
 
 ### Changed
 
