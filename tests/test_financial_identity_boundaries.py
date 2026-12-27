@@ -15,9 +15,11 @@ from edf_bill_fetcher.processors.preparation import (
     _link_statement_observations,
     _same_event,
     balance_frame,
+    identity,
     money,
     monthly_balance_frame,
     normalize_record,
+    number,
     prepare_evidence,
     scope,
 )
@@ -2321,3 +2323,35 @@ def test_monthly_balance_frame_resamples_to_month_end_with_the_expected_columns(
     assert result.iloc[0]["Date"] == "30/06/2024"
     assert result.iloc[0]["Balance (£)"] == 100.0
     assert result.iloc[0]["Amount Kind"] == "Balance"
+
+
+# ---------- mutation-testing gaps in identity, number, money, normalize_frame ----------
+
+
+# mutmut survivor 8 for identity (the blank-string entry in its sentinel
+# set deleted) is equivalent: `s.lower() in {...}` can only be checked
+# against the blank sentinel when `s` itself is already `""`, and the
+# function's "not recognized" branch returns `s` unchanged — which is
+# already `""` in that case, so removing `""` from the set has no
+# observable effect.
+@pytest.mark.parametrize("value", ["unknown", "UNKNOWN", "<na>", "<NA>"])
+def test_identity_recognizes_every_case_of_its_sentinel_values_as_blank(value):
+    assert identity(value) == ""
+
+
+def test_number_strips_the_pound_sign():
+    assert number("£100") == 100.0
+
+
+def test_number_strips_commas():
+    assert number("1,000") == 1000.0
+
+
+def test_money_rounds_an_exact_half_pence_up_rather_than_to_even():
+    assert money("2.005") == 2.01
+
+
+# mutmut survivor 5 for normalize_frame (`df.to_dict("records")` ->
+# `df.to_dict("RECORDS")`) is equivalent: pandas lowercases the `orient`
+# argument itself (`orient = orient.lower()`) before using it, so any
+# case variation of "records" behaves identically.

@@ -253,6 +253,12 @@ semver-friendly.
     returning nothing, rather than mixing their balances together; and
     the resampled output's month-end date formatting and its Balance
     (£)/Amount Kind column names and values.
+  - `identity`, `number` and `money` had gaps around: every case
+    variation of the "unknown" and "<na>" sentinel values being
+    recognised as blank by `identity`; `number` stripping both the
+    pound sign and thousands commas from a raw amount; and `money`
+    rounding an exact half-pence up rather than to the nearest even
+    value.
   - `normalize_record` had gaps around: a nested mutable value in the
     input record being shared with, rather than deep-copied into, the
     returned row; the HTM-source and Statement-Reconciliation paths to
