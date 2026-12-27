@@ -1127,6 +1127,15 @@ def test_missing_identity_fields_default_to_empty_string_not_none():
     assert normalized["Fuel"] == ""
 
 
+# mutmut survivor 106 (`pd.isna(ad) or pd.isna(bd) or ad != bd` -> `pd.isna(
+# ad) and pd.isna(bd) or ad != bd`, "or" changed to "and" between the two
+# isna checks) is equivalent: pandas' NaT compares as not-equal to every
+# value, including another NaT (`pd.NaT != pd.NaT` is True), so whenever
+# at least one side is NaT, `ad != bd` is already True on its own and the
+# whole expression is True regardless of this "or"/"and" change. The two
+# versions therefore agree in every case: both valid and equal (neither
+# clause fires), both valid and different, exactly one missing, and both
+# missing (the trailing `ad != bd` alone forces True in the last three).
 def test_different_dates_prevent_a_match_even_with_a_shared_transaction_id():
     base = {
         "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
@@ -1168,6 +1177,42 @@ def test_different_amounts_prevent_a_match_even_with_matching_periods_and_id():
     }
     a = {**base, "Balance (£)": 100, "Transaction Amount (£)": -50}
     b = {**base, "Balance (£)": 999, "Transaction Amount (£)": -50}
+    assert _same_event(a, b) is False
+
+
+def test_differing_period_from_prevents_a_match_even_with_matching_periods_otherwise_and_id():
+    base = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Date": "01/02/2024",
+        "Period To": "31/01/2024", "Balance (£)": 100, "Transaction Amount (£)": -50,
+        "Transaction ID": "TXN-1",
+    }
+    a = {**base, "Period From": "01/01/2024"}
+    b = {**base, "Period From": "02/01/2024"}
+    assert _same_event(a, b) is False
+
+
+def test_differing_period_to_prevents_a_match_even_with_matching_periods_otherwise_and_id():
+    base = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Date": "01/02/2024",
+        "Period From": "01/01/2024", "Balance (£)": 100, "Transaction Amount (£)": -50,
+        "Transaction ID": "TXN-1",
+    }
+    a = {**base, "Period To": "31/01/2024"}
+    b = {**base, "Period To": "28/02/2024"}
+    assert _same_event(a, b) is False
+
+
+def test_differing_transaction_amount_prevents_a_match_even_with_matching_balance_and_id():
+    base = {
+        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
+        "Entry Type": "Credit", "Date": "01/02/2024",
+        "Period From": "01/01/2024", "Period To": "31/01/2024", "Balance (£)": 100,
+        "Transaction ID": "TXN-1",
+    }
+    a = {**base, "Transaction Amount (£)": -50}
+    b = {**base, "Transaction Amount (£)": -75}
     assert _same_event(a, b) is False
 
 

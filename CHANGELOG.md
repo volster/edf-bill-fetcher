@@ -233,6 +233,11 @@ semver-friendly.
     defaulting to off and, once enabled, backfilling only a kept
     record's genuinely blank fields without overwriting real values or
     aliasing a mutable one.
+  - `_same_event`'s period and transaction-amount equality checks had
+    gaps where a differing Period From, Period To, or Transaction
+    Amount (£) between two otherwise-identical records (sharing a
+    Transaction ID) failed to prevent them being treated as the same
+    event.
   - `normalize_record` had gaps around: a nested mutable value in the
     input record being shared with, rather than deep-copied into, the
     returned row; the HTM-source and Statement-Reconciliation paths to
