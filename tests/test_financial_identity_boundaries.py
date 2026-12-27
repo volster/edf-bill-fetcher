@@ -16,6 +16,7 @@ from edf_bill_fetcher.processors.preparation import (
     _same_event,
     balance_frame,
     money,
+    monthly_balance_frame,
     normalize_record,
     prepare_evidence,
     scope,
@@ -2298,3 +2299,25 @@ def test_balance_frame_sort_is_stable_for_rows_sharing_the_same_date():
     )
     result = balance_frame(df)
     assert result["Account"].tolist() == [f"ACC-{i}" for i in range(50)]
+
+
+# ---------- mutation-testing gaps in monthly_balance_frame ----------
+
+
+def test_monthly_balance_frame_returns_nothing_when_rows_span_multiple_accounts():
+    df = pd.DataFrame(
+        [
+            {"Account": "ACC-1", "Date": "01/01/2024", "Amount (£)": 100.0},
+            {"Account": "ACC-2", "Date": "01/02/2024", "Amount (£)": 200.0},
+        ]
+    )
+    result = monthly_balance_frame(df)
+    assert len(result) == 0
+
+
+def test_monthly_balance_frame_resamples_to_month_end_with_the_expected_columns():
+    df = pd.DataFrame([{"Account": "ACC-1", "Date": "15/06/2024", "Amount (£)": 100.0}])
+    result = monthly_balance_frame(df)
+    assert result.iloc[0]["Date"] == "30/06/2024"
+    assert result.iloc[0]["Balance (£)"] == 100.0
+    assert result.iloc[0]["Amount Kind"] == "Balance"

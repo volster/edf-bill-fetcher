@@ -248,6 +248,11 @@ semver-friendly.
     Balance (£) columns) being recognised, and the presence of any one
     of those three columns correctly preventing that rewrite; and the
     returned frame never exposing a raw index column.
+  - `monthly_balance_frame` also had no coverage at all. It now has
+    tests around: rows spanning more than one account correctly
+    returning nothing, rather than mixing their balances together; and
+    the resampled output's month-end date formatting and its Balance
+    (£)/Amount Kind column names and values.
   - `normalize_record` had gaps around: a nested mutable value in the
     input record being shared with, rather than deep-copied into, the
     returned row; the HTM-source and Statement-Reconciliation paths to
