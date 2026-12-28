@@ -1935,6 +1935,97 @@ def test_component_facts_zero_amount_discount_stays_zero_not_one():
     assert component_facts(text)[0]["amount"] == 0.0
 
 
+def test_component_facts_energy_regex_is_case_insensitive():
+    facts = component_facts("200 kwh @ electricity used 12.5p/kwh £40.00")
+    energy = [f for f in facts if f["kind"] == "energy"]
+    assert len(energy) == 1
+    assert energy[0]["units"] == 200.0
+
+
+def test_component_facts_standing_charge_regex_is_case_insensitive():
+    facts = component_facts("standing charge (10 days @ 20.0p per day) £5.00")
+    standing = [f for f in facts if f["kind"] == "standing"]
+    assert len(standing) == 1
+    assert standing[0]["amount"] == 5.0
+
+
+def test_component_facts_vat_regex_is_case_insensitive():
+    facts = component_facts("vat @ 17.5% of £100.00 £20.00")
+    vat = [f for f in facts if f["kind"] == "vat"]
+    assert len(vat) == 1
+    assert vat[0]["amount"] == 20.0
+
+
+def test_component_facts_energy_cancellation_regex_is_case_insensitive():
+    facts = component_facts("we cancelled your electricity charges (excluding vat) £50.00")
+    cancellation = [f for f in facts if f["kind"] == "cancellation"]
+    assert len(cancellation) == 1
+    assert cancellation[0]["amount"] == -50.0
+
+
+def test_component_facts_vat_cancellation_regex_is_case_insensitive():
+    facts = component_facts("cancelled vat (on your gas charges) was £12.34")
+    cancellation = [f for f in facts if f["kind"] == "cancellation"]
+    assert len(cancellation) == 1
+    assert cancellation[0]["amount"] == -12.34
+
+
+def test_component_facts_discount_regex_is_case_insensitive():
+    facts = component_facts("direct debit discount @ 3% of £100.00 £3.00")
+    discount = [f for f in facts if f["kind"] == "discount"]
+    assert len(discount) == 1
+    assert discount[0]["amount"] == -3.0
+
+
+def test_component_facts_energy_rate_is_not_confused_with_amount():
+    text = "200 kWh @ Electricity used 12.5p/kWh £40.00"
+    energy = [f for f in component_facts(text) if f["kind"] == "energy"]
+    assert energy[0]["rate"] == 12.5
+    assert energy[0]["amount"] == 40.00
+
+
+def test_component_facts_vat_rate_is_not_confused_with_amount():
+    text = "VAT @ 17.5% of £100.00 £20.00"
+    vat = [f for f in component_facts(text) if f["kind"] == "vat"]
+    assert vat[0]["rate"] == 17.5
+    assert vat[0]["amount"] == 20.00
+
+
+def test_component_facts_period_lookback_sees_a_period_starting_at_text_start():
+    # The lookback slice's start clamps negative offsets to 0. If a period
+    # parenthetical's opening "(" sits at text index 0 and the energy match
+    # is well within the first 2500 characters, clamping to 1 instead would
+    # cut off that "(" and silently lose the period.
+    text = "(1 January 2024 - 31 January 2024) 100 kWh @ Electricity used 15.5p/kWh £15.50"
+    energy = component_facts(text)[0]
+    assert energy["period_from"] == "2024-01-01"
+    assert energy["period_to"] == "2024-01-31"
+
+
+def test_component_facts_period_lookback_window_is_exactly_2500_chars():
+    # A period parenthetical starting exactly 2501 characters before the
+    # energy match falls just outside the 2500-character lookback window
+    # and must not be picked up.
+    period_block = "(1 February 2021 - 28 February 2021)"
+    filler = "x" * (2501 - len(period_block))
+    text = period_block + filler + "100 kWh @ Electricity used 15.5p/kWh £15.50"
+    energy = component_facts(text)[0]
+    assert energy["period_from"] is None
+    assert energy["period_to"] is None
+
+
+# mutmut survivors 9, 10 (energy regex relettered to all-lowercase/all-uppercase),
+# 74, 75 (standing-charge regex), 103, 104 (VAT regex, including its "Cancelled "
+# negative lookbehind), 128, 129 (energy-cancellation regex), 157, 158
+# (cancelled-VAT regex) and 185, 186 (discount regex) are equivalent: every one
+# of these `re.finditer` calls already passes `re.I`, which makes matching
+# case-insensitive regardless of the literal case written in the pattern
+# string itself. Relettering the pattern to another case changes nothing a
+# test could observe -- confirmed empirically above, where the same
+# case-insensitivity tests pass identically whether the input text or the
+# pattern's own casing is varied.
+
+
 def test_extracted_energy_is_not_duplicated_by_component_facts():
     row = bill(
         **{
