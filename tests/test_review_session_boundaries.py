@@ -313,7 +313,8 @@ def test_review_history_entries_capture_full_change_context(session, tmp_path):
     )
     history = state["review_history"]
     charge_entry = next(entry for entry in history if entry["field"] == "Period Charge (£)")
-    assert isinstance(charge_entry["at"], str) and charge_entry["at"]
+    assert isinstance(charge_entry["at"], str)
+    assert charge_entry["at"]
     assert charge_entry["at"].endswith("+00:00")  # must be an aware UTC timestamp, not local time
     assert charge_entry["row_id"] == row_id
     assert charge_entry["invoice"] == invoice
@@ -361,7 +362,9 @@ def test_excel_reimport_resets_only_changed_reviewed_rows_and_logs_every_status_
     assert statuses[replacement_id] == reset
     assert statuses[credit_id] == {"status": "verified", "reason": "Checked source C"}
     status_history = {
-        entry["row_id"]: entry for entry in state["review_history"] if entry["field"] == "Review status"
+        entry["row_id"]: entry
+        for entry in state["review_history"]
+        if entry["field"] == "Review status"
     }
     assert set(status_history) == {old_id, replacement_id}
     assert status_history[old_id]["before"] == "verified"
@@ -387,7 +390,9 @@ def test_status_change_history_tracks_rows_added_to_or_dropped_from_verification
     )
     assert state["human_review_statuses"] == new_statuses
     history = {
-        entry["row_id"]: entry for entry in state["review_history"] if entry["field"] == "Review status"
+        entry["row_id"]: entry
+        for entry in state["review_history"]
+        if entry["field"] == "Review status"
     }
     assert set(history) == {old_id, replacement_id}
     assert history[old_id]["before"] == "verified"
@@ -433,7 +438,9 @@ def test_revision_relationship_history_tracks_links_added_or_withdrawn(tmp_path)
         snap, decisions, input_path=str(tmp_path / "review.json"), revisions=[new_link]
     )
     assert state["bill_revision_decisions"] == [new_link]
-    history = [entry for entry in state["review_history"] if entry["field"] == "Revision relationship"]
+    history = [
+        entry for entry in state["review_history"] if entry["field"] == "Revision relationship"
+    ]
     removed = next(entry for entry in history if entry["after"] is None)
     added = next(entry for entry in history if entry["before"] is None)
     assert removed["row_id"] == replacement_id
@@ -464,7 +471,9 @@ def test_dispute_position_history_tracks_positions_added_or_withdrawn(tmp_path):
     )
     assert state["dispute_schedule"] == [new_position]
     history = {
-        entry["row_id"]: entry for entry in state["review_history"] if entry["field"] == "Dispute position"
+        entry["row_id"]: entry
+        for entry in state["review_history"]
+        if entry["field"] == "Dispute position"
     }
     assert set(history) == {old_id, replacement_id}
     assert history[old_id]["invoice"] == "OLD"
@@ -504,7 +513,9 @@ def test_claim_history_logs_the_first_nondefault_touch(tmp_path, mutate_claim_st
     _, state, _ = review_inputs(
         snap, decisions, input_path=str(tmp_path / "review.json"), claim_state=claim_state
     )
-    entry = next(entry for entry in state["review_history"] if entry["field"] == "Claim reconciliation")
+    entry = next(
+        entry for entry in state["review_history"] if entry["field"] == "Claim reconciliation"
+    )
     assert entry["before"] is None
     assert entry["after"] == str(state["claim_reconciliation"])
     assert entry["row_id"] == ""
@@ -520,7 +531,9 @@ def test_claim_history_logs_a_first_group_with_no_other_content(tmp_path):
     _, state, _ = review_inputs(
         snap, decisions, input_path=str(tmp_path / "review.json"), claim_state=claim_state
     )
-    entry = next(entry for entry in state["review_history"] if entry["field"] == "Claim reconciliation")
+    entry = next(
+        entry for entry in state["review_history"] if entry["field"] == "Claim reconciliation"
+    )
     assert entry["before"] is None
     # claim_state["separations"] can only be non-empty when claim_state["groups"] is
     # already non-empty too (a separation must reference two existing groups), so
@@ -555,7 +568,9 @@ def test_claim_history_records_the_specific_transition_and_skips_unchanged_resub
         snap2, decisions2, input_path=str(tmp_path / "review3.json"), claim_state=claim_v2
     )
     entry = next(
-        entry for entry in state_changed["review_history"] if entry["field"] == "Claim reconciliation"
+        entry
+        for entry in state_changed["review_history"]
+        if entry["field"] == "Claim reconciliation"
     )
     assert entry["before"] == str(canon(stored_v1))
     assert entry["after"] == str(state_changed["claim_reconciliation"])

@@ -436,16 +436,12 @@ class TestAnalysisFrameFiltering:
             analysis_frame(df)
 
     def test_exactly_365_days_after_the_period_start_is_not_yet_late(self):
-        df = pd.DataFrame(
-            [_bill(**{"Date": "31/12/2024", "Period Charge (£)": 0})]
-        )
+        df = pd.DataFrame([_bill(**{"Date": "31/12/2024", "Period Charge (£)": 0})])
         prepared = analysis_frame(df, {"analysis_min": 500})
         assert len(prepared) == 0
 
     def test_366_days_after_the_period_start_is_late(self):
-        df = pd.DataFrame(
-            [_bill(**{"Date": "01/01/2025", "Period Charge (£)": 0})]
-        )
+        df = pd.DataFrame([_bill(**{"Date": "01/01/2025", "Period Charge (£)": 0})])
         prepared = analysis_frame(df, {"analysis_min": 500})
         assert len(prepared) == 1
 

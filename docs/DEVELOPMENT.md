@@ -22,7 +22,7 @@ python -m ruff format --check .
 python -m mypy .
 lint-imports
 python -m bandit -c pyproject.toml -r edf_bill_fetcher
-python -m pip_audit --ignore-vuln PYSEC-2026-1845
+python -m pip_audit --ignore-vuln PYSEC-2026-1845 --ignore-vuln CVE-2026-137940
 python -m pytest tests/test_excel_review.py
 ```
 
@@ -243,10 +243,16 @@ rule ID, why each project-wide skip is a reviewed false positive rather than
 a silenced real finding (for example: every `subprocess` call in this
 codebase uses a fixed argv list with no shell); a one-off false positive gets
 an inline `# nosec <rule>` with a reason instead. `pip-audit` is run with
-`--ignore-vuln PYSEC-2026-1845` for pytest's known CVE: the fix is pytest
-9.0.3, a major jump (this project pins `<8`) that needs its own dedicated
-upgrade and suite-wide verification, not a reactive bump here. Remove that
-ignore once pytest is upgraded, not before.
+`--ignore-vuln PYSEC-2026-1845 --ignore-vuln CVE-2026-137940`. The first is
+pytest's known CVE: the fix is pytest 9.0.3, a major jump (this project pins
+`<8`) that needs its own dedicated upgrade and suite-wide verification, not a
+reactive bump here; remove that ignore once pytest is upgraded, not before.
+The second is Pillow's known CVE (an `ImageMath` integer overflow on crafted
+mode-I TIFFs): Pillow is only a transitive dependency here, pulled in by
+`pdfplumber`/`reportlab`, and this codebase never calls `PIL.ImageMath`
+directly; the fix is merged upstream but not yet in a released Pillow version.
+Remove that ignore once a Pillow release containing the fix ships, not
+before.
 
 ### Property-based tests (Hypothesis)
 

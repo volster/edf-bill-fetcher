@@ -305,7 +305,9 @@ def test_a_sap_event_without_any_tracked_financial_rows_is_rejected():
     payload = encode_result(accepted, "no-financial-rows")
     sap = payload["analysis"]["models"]["sap"]["payload"]
     sap["events"] = [
-        to_snapshot_json(SapBackBillingEvent("CLEAR-1", None, "Known event", rows=[{"Amount": 100}]))
+        to_snapshot_json(
+            SapBackBillingEvent("CLEAR-1", None, "Known event", rows=[{"Amount": 100}])
+        )
     ]
     sap["event_source_indexes"] = [[0]]
     with pytest.raises(ValueError, match="missing source row"):
@@ -540,6 +542,7 @@ def test_comparison_rows_start_at_row_five_with_columns_aligned():
     links = {"src-a": "https://a.example/doc", "src-b": "https://b.example/doc"}
     view = build_report_view(accepted, RenderSelection(("xlsx",)))
     model = view.rebilling_ledger
+    assert model is not None
     link = model["comparisons"][0]
     wb = Workbook()
     write_ledger_sheets(wb, view, links)

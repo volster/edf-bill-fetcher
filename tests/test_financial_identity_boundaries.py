@@ -440,9 +440,7 @@ def test_history_credit_requires_its_own_matching_date():
 def test_a_stale_original_invoice_number_absent_originally_is_popped_safely():
     """The revalidation reset must tolerate a row that never had an
     Original Invoice # in the first place (not just one that did)."""
-    row = normalize_record(
-        bill(**{"Billing Date Status": "Corroborated by original invoice"})
-    )
+    row = normalize_record(bill(**{"Billing Date Status": "Corroborated by original invoice"}))
     assert "Original Invoice #" not in row
     _link_statement_observations([row])
     assert row["Billing Date Status"] == "Unknown: original relationship requires revalidation"
@@ -456,7 +454,13 @@ def test_a_skipped_or_ambiguous_row_never_blocks_a_later_rows_own_linking():
         bill(**{"Entry Type": "Payment", "Document Role": "Historical account statement"})
     )
     blank_account_row = normalize_record(
-        bill(**{"Account": "", "Entry Type": "Charge", "Document Role": "Historical account statement"})
+        bill(
+            **{
+                "Account": "",
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+            }
+        )
     )
     dup1 = normalize_record(
         bill(
@@ -496,7 +500,13 @@ def test_a_blank_account_with_valid_periods_still_skips_linking():
     a mutant that requires BOTH would let a blank-account duplicate pair
     reach the ambiguity check instead of being skipped outright."""
     row1 = normalize_record(
-        bill(**{"Account": "", "Entry Type": "Charge", "Document Role": "Historical account statement"})
+        bill(
+            **{
+                "Account": "",
+                "Entry Type": "Charge",
+                "Document Role": "Historical account statement",
+            }
+        )
     )
     row2 = copy.deepcopy(row1)
     _link_statement_observations([row1, row2])
@@ -559,7 +569,10 @@ def test_two_genuinely_identical_historical_lines_are_flagged_ambiguous_and_neit
     rows = [dup1, dup2, valid_original]
     _link_statement_observations(rows)
     for dup in (dup1, dup2):
-        assert dup["Reconciliation Review"] == "Repeated identical statement lines; event identity needs review"
+        assert (
+            dup["Reconciliation Review"]
+            == "Repeated identical statement lines; event identity needs review"
+        )
         assert "Original Invoice #" not in dup
         assert "Reconciled Event ID" not in dup
 
@@ -666,7 +679,10 @@ def test_two_duplicates_identified_only_by_attachment_name_are_still_flagged_amb
     rows = [dup1, dup2, valid_original]
     _link_statement_observations(rows)
     for dup in (dup1, dup2):
-        assert dup["Reconciliation Review"] == "Repeated identical statement lines; event identity needs review"
+        assert (
+            dup["Reconciliation Review"]
+            == "Repeated identical statement lines; event identity needs review"
+        )
         assert "Original Invoice #" not in dup
 
 
@@ -692,9 +708,7 @@ def test_each_candidate_rejection_reason_still_lets_a_later_candidate_match():
         )
     )
     htm_reject = normalize_record(bill(**{"Source": "HTM Account History"}))
-    entry_type_reject = normalize_record(
-        bill(**{"Account": "ACC-CHAIN", "Entry Type": "Credit"})
-    )
+    entry_type_reject = normalize_record(bill(**{"Account": "ACC-CHAIN", "Entry Type": "Credit"}))
     scope_reject = normalize_record(bill(**{"Account": "ACC-OTHER", "Entry Type": "New Bill"}))
     invoice_reject = normalize_record(
         bill(**{"Account": "ACC-CHAIN", "Entry Type": "New Bill", "Invoice #": ""})
@@ -1046,7 +1060,9 @@ def test_normalize_record_deep_copies_nested_structures():
 
 
 def test_htm_source_alone_implies_balance_role_regardless_of_entry_type():
-    normalized = normalize_record({"Source": "HTM Account History", "Entry Type": "Something Unusual"})
+    normalized = normalize_record(
+        {"Source": "HTM Account History", "Entry Type": "Something Unusual"}
+    )
     assert normalized["Amount Kind"] == "Balance"
 
 
@@ -1064,7 +1080,9 @@ def test_review_explicit_amounts_blocks_balance_and_transaction_backfill():
 
 
 def test_payment_transaction_amount_prefers_period_charge_over_balance_amount():
-    normalized = normalize_record({"Entry Type": "Payment", "Period Charge (£)": 50, "Amount (£)": 999})
+    normalized = normalize_record(
+        {"Entry Type": "Payment", "Period Charge (£)": 50, "Amount (£)": 999}
+    )
     assert normalized["Transaction Amount (£)"] == -50.0
 
 
@@ -1114,7 +1132,11 @@ def test_unit_rate_fallback_applies_when_basis_is_extracted():
 
 def test_extracted_energy_unit_rate_takes_priority_over_basis_fallback():
     normalized = normalize_record(
-        {"Energy Unit Rate (p/kWh)": 12.0, "Unit Rate Basis": "Extracted", "Unit Rate (p/kWh)": 99.0}
+        {
+            "Energy Unit Rate (p/kWh)": 12.0,
+            "Unit Rate Basis": "Extracted",
+            "Unit Rate (p/kWh)": 99.0,
+        }
     )
     assert normalized["Unit Rate (p/kWh)"] == 12.0
 
@@ -1143,9 +1165,16 @@ def test_missing_identity_fields_default_to_empty_string_not_none():
 # missing (the trailing `ad != bd` alone forces True in the last three).
 def test_different_dates_prevent_a_match_even_with_a_shared_transaction_id():
     base = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Period From": "01/01/2024", "Period To": "31/01/2024",
-        "Balance (£)": 100, "Transaction Amount (£)": -50, "Transaction ID": "TXN-1",
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Balance (£)": 100,
+        "Transaction Amount (£)": -50,
+        "Transaction ID": "TXN-1",
     }
     a = {**base, "Date": "01/02/2024"}
     b = {**base, "Date": "02/02/2024"}
@@ -1154,9 +1183,15 @@ def test_different_dates_prevent_a_match_even_with_a_shared_transaction_id():
 
 def test_a_record_with_no_period_data_does_not_match_one_that_has_it():
     base = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Date": "01/02/2024",
-        "Balance (£)": 100, "Transaction Amount (£)": -50, "Transaction ID": "TXN-1",
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Date": "01/02/2024",
+        "Balance (£)": 100,
+        "Transaction Amount (£)": -50,
+        "Transaction ID": "TXN-1",
     }
     a = {**base, "Period From": "01/01/2024", "Period To": "31/01/2024"}
     b = dict(base)
@@ -1165,9 +1200,15 @@ def test_a_record_with_no_period_data_does_not_match_one_that_has_it():
 
 def test_a_record_with_no_period_data_does_not_match_one_that_has_it_reversed():
     base = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Date": "01/02/2024",
-        "Balance (£)": 100, "Transaction Amount (£)": -50, "Transaction ID": "TXN-1",
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Date": "01/02/2024",
+        "Balance (£)": 100,
+        "Transaction Amount (£)": -50,
+        "Transaction ID": "TXN-1",
     }
     a = dict(base)
     b = {**base, "Period From": "01/01/2024", "Period To": "31/01/2024"}
@@ -1176,9 +1217,15 @@ def test_a_record_with_no_period_data_does_not_match_one_that_has_it_reversed():
 
 def test_different_amounts_prevent_a_match_even_with_matching_periods_and_id():
     base = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Date": "01/02/2024",
-        "Period From": "01/01/2024", "Period To": "31/01/2024", "Transaction ID": "TXN-1",
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Date": "01/02/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Transaction ID": "TXN-1",
     }
     a = {**base, "Balance (£)": 100, "Transaction Amount (£)": -50}
     b = {**base, "Balance (£)": 999, "Transaction Amount (£)": -50}
@@ -1187,9 +1234,15 @@ def test_different_amounts_prevent_a_match_even_with_matching_periods_and_id():
 
 def test_differing_period_from_prevents_a_match_even_with_matching_periods_otherwise_and_id():
     base = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Date": "01/02/2024",
-        "Period To": "31/01/2024", "Balance (£)": 100, "Transaction Amount (£)": -50,
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Date": "01/02/2024",
+        "Period To": "31/01/2024",
+        "Balance (£)": 100,
+        "Transaction Amount (£)": -50,
         "Transaction ID": "TXN-1",
     }
     a = {**base, "Period From": "01/01/2024"}
@@ -1199,9 +1252,15 @@ def test_differing_period_from_prevents_a_match_even_with_matching_periods_other
 
 def test_differing_period_to_prevents_a_match_even_with_matching_periods_otherwise_and_id():
     base = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Date": "01/02/2024",
-        "Period From": "01/01/2024", "Balance (£)": 100, "Transaction Amount (£)": -50,
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Date": "01/02/2024",
+        "Period From": "01/01/2024",
+        "Balance (£)": 100,
+        "Transaction Amount (£)": -50,
         "Transaction ID": "TXN-1",
     }
     a = {**base, "Period To": "31/01/2024"}
@@ -1211,9 +1270,15 @@ def test_differing_period_to_prevents_a_match_even_with_matching_periods_otherwi
 
 def test_differing_transaction_amount_prevents_a_match_even_with_matching_balance_and_id():
     base = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Date": "01/02/2024",
-        "Period From": "01/01/2024", "Period To": "31/01/2024", "Balance (£)": 100,
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Date": "01/02/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Balance (£)": 100,
         "Transaction ID": "TXN-1",
     }
     a = {**base, "Transaction Amount (£)": -50}
@@ -1223,10 +1288,16 @@ def test_differing_transaction_amount_prevents_a_match_even_with_matching_balanc
 
 def test_shared_transaction_id_identifies_the_same_event():
     base = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Date": "01/02/2024",
-        "Period From": "01/01/2024", "Period To": "31/01/2024",
-        "Balance (£)": 100, "Transaction Amount (£)": -50,
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Date": "01/02/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Balance (£)": 100,
+        "Transaction Amount (£)": -50,
     }
     a = {**base, "Transaction ID": "TXN-1"}
     b = {**base, "Transaction ID": "TXN-1"}
@@ -1235,10 +1306,16 @@ def test_shared_transaction_id_identifies_the_same_event():
 
 def test_different_transaction_ids_are_not_treated_as_the_same_event():
     base = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Date": "01/02/2024",
-        "Period From": "01/01/2024", "Period To": "31/01/2024",
-        "Balance (£)": 100, "Transaction Amount (£)": -50,
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Date": "01/02/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Balance (£)": 100,
+        "Transaction Amount (£)": -50,
     }
     a = {**base, "Transaction ID": "TXN-1"}
     b = {**base, "Transaction ID": "TXN-2"}
@@ -1247,11 +1324,19 @@ def test_different_transaction_ids_are_not_treated_as_the_same_event():
 
 def test_shared_source_row_and_page_identifies_the_same_event():
     base = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Date": "01/02/2024",
-        "Period From": "01/01/2024", "Period To": "31/01/2024",
-        "Balance (£)": 100, "Transaction Amount (£)": -50,
-        "Source Row": "5", "Source ID": "doc-1", "Page From": "2",
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Date": "01/02/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Balance (£)": 100,
+        "Transaction Amount (£)": -50,
+        "Source Row": "5",
+        "Source ID": "doc-1",
+        "Page From": "2",
     }
     a = dict(base)
     b = dict(base)
@@ -1260,11 +1345,18 @@ def test_shared_source_row_and_page_identifies_the_same_event():
 
 def test_different_page_from_is_not_the_same_occurrence():
     base = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Date": "01/02/2024",
-        "Period From": "01/01/2024", "Period To": "31/01/2024",
-        "Balance (£)": 100, "Transaction Amount (£)": -50,
-        "Source Row": "5", "Source ID": "doc-1",
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Date": "01/02/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Balance (£)": 100,
+        "Transaction Amount (£)": -50,
+        "Source Row": "5",
+        "Source ID": "doc-1",
     }
     a = {**base, "Page From": "2"}
     b = {**base, "Page From": "3"}
@@ -1273,10 +1365,16 @@ def test_different_page_from_is_not_the_same_occurrence():
 
 def test_cross_source_new_bill_match_requires_every_condition():
     a = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "New Bill", "Date": "01/02/2024",
-        "Period From": "01/01/2024", "Period To": "31/01/2024",
-        "Transaction Amount (£)": 100, "Balance (£)": 100,
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "New Bill",
+        "Date": "01/02/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Transaction Amount (£)": 100,
+        "Balance (£)": 100,
         "Source": "Local PDF Folder",
     }
     b = {**a, "Source": "Email Body"}
@@ -1285,10 +1383,16 @@ def test_cross_source_new_bill_match_requires_every_condition():
 
 def test_cross_source_new_bill_match_requires_a_different_source():
     a = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "New Bill", "Date": "01/02/2024",
-        "Period From": "01/01/2024", "Period To": "31/01/2024",
-        "Transaction Amount (£)": 100, "Balance (£)": 100,
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "New Bill",
+        "Date": "01/02/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Transaction Amount (£)": 100,
+        "Balance (£)": 100,
         "Source": "Local PDF Folder",
     }
     b = dict(a)
@@ -1297,10 +1401,16 @@ def test_cross_source_new_bill_match_requires_a_different_source():
 
 def test_cross_source_new_bill_match_requires_a_complete_period():
     a = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "New Bill", "Date": "01/02/2024",
-        "Period From": "N/A", "Period To": "31/01/2024",
-        "Transaction Amount (£)": 100, "Balance (£)": 100,
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "New Bill",
+        "Date": "01/02/2024",
+        "Period From": "N/A",
+        "Period To": "31/01/2024",
+        "Transaction Amount (£)": 100,
+        "Balance (£)": 100,
         "Source": "Local PDF Folder",
     }
     b = {**a, "Source": "Email Body"}
@@ -1309,24 +1419,43 @@ def test_cross_source_new_bill_match_requires_a_complete_period():
 
 def test_different_invoice_numbers_are_not_merged_via_the_new_bill_shortcut():
     a = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "New Bill", "Invoice #": "INV-A", "Date": "01/02/2024",
-        "Period From": "01/01/2024", "Period To": "31/01/2024",
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "New Bill",
+        "Invoice #": "INV-A",
+        "Date": "01/02/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
     }
     b = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "New Bill", "Invoice #": "INV-B", "Date": "02/03/2024",
-        "Period From": "01/01/2024", "Period To": "31/01/2024",
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "New Bill",
+        "Invoice #": "INV-B",
+        "Date": "02/03/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
     }
     assert _same_event(a, b) is False
 
 
 def test_shared_invoice_number_alone_identifies_the_same_event():
     a = {
-        "Account": "A1", "Fuel": "Electricity", "Meter": "M1", "Register": "R1",
-        "Entry Type": "Credit", "Invoice #": "INV-1", "Date": "01/02/2024",
-        "Period From": "01/01/2024", "Period To": "31/01/2024",
-        "Balance (£)": 100, "Transaction Amount (£)": -50,
+        "Account": "A1",
+        "Fuel": "Electricity",
+        "Meter": "M1",
+        "Register": "R1",
+        "Entry Type": "Credit",
+        "Invoice #": "INV-1",
+        "Date": "01/02/2024",
+        "Period From": "01/01/2024",
+        "Period To": "31/01/2024",
+        "Balance (£)": 100,
+        "Transaction Amount (£)": -50,
     }
     b = dict(a)
     assert _same_event(a, b) is True
@@ -1384,10 +1513,12 @@ def _history_row(**changes):
 
 def test_two_independent_history_merges_each_get_their_own_distinct_token():
     pair1_htm = _history_row(
-        Account="ACC-ONE", **{"Entry Type": "Charge", "Source": "HTM Account History", "Source ID": "htm-one"}
+        Account="ACC-ONE",
+        **{"Entry Type": "Charge", "Source": "HTM Account History", "Source ID": "htm-one"},
     )
     pair1_pdf = _history_row(
-        Account="ACC-ONE", **{"Entry Type": "Charge", "Source": "PDF Account History", "Source ID": "pdf-one"}
+        Account="ACC-ONE",
+        **{"Entry Type": "Charge", "Source": "PDF Account History", "Source ID": "pdf-one"},
     )
     pair2_htm = _history_row(
         **{
@@ -1423,10 +1554,20 @@ def test_two_independent_history_merges_each_get_their_own_distinct_token():
 
 def test_new_bill_history_event_reclassifies_as_charge_to_match_its_pdf_pair():
     htm_row = _history_row(
-        **{"Account": "ACC-NB", "Entry Type": "New Bill", "Source": "HTM Account History", "Source ID": "htm-nb"}
+        **{
+            "Account": "ACC-NB",
+            "Entry Type": "New Bill",
+            "Source": "HTM Account History",
+            "Source ID": "htm-nb",
+        }
     )
     pdf_row = _history_row(
-        **{"Account": "ACC-NB", "Entry Type": "Charge", "Source": "PDF Account History", "Source ID": "pdf-nb"}
+        **{
+            "Account": "ACC-NB",
+            "Entry Type": "Charge",
+            "Source": "PDF Account History",
+            "Source ID": "pdf-nb",
+        }
     )
     rows = [htm_row, pdf_row]
     _link_account_history_formats(rows)
@@ -1436,10 +1577,20 @@ def test_new_bill_history_event_reclassifies_as_charge_to_match_its_pdf_pair():
 
 def test_differing_non_new_bill_entry_types_are_never_merged():
     row_a = _history_row(
-        **{"Account": "ACC-DIFF", "Entry Type": "Credit", "Source": "HTM Account History", "Source ID": "htm-diff"}
+        **{
+            "Account": "ACC-DIFF",
+            "Entry Type": "Credit",
+            "Source": "HTM Account History",
+            "Source ID": "htm-diff",
+        }
     )
     row_b = _history_row(
-        **{"Account": "ACC-DIFF", "Entry Type": "Payment", "Source": "PDF Account History", "Source ID": "pdf-diff"}
+        **{
+            "Account": "ACC-DIFF",
+            "Entry Type": "Payment",
+            "Source": "PDF Account History",
+            "Source ID": "pdf-diff",
+        }
     )
     _link_account_history_formats([row_a, row_b])
     assert "Reconciled Event ID" not in row_a
@@ -1451,10 +1602,20 @@ def test_a_skipped_history_row_never_blocks_a_later_merge_in_the_first_pass():
     bad_identity = _history_row(**{"Account": "", "Source": "HTM Account History"})
     bad_date = _history_row(**{"Source": "HTM Account History", "Posting Date": "not-a-date"})
     row_a = _history_row(
-        **{"Account": "ACC-LATE", "Entry Type": "Charge", "Source": "HTM Account History", "Source ID": "htm-late"}
+        **{
+            "Account": "ACC-LATE",
+            "Entry Type": "Charge",
+            "Source": "HTM Account History",
+            "Source ID": "htm-late",
+        }
     )
     row_b = _history_row(
-        **{"Account": "ACC-LATE", "Entry Type": "Charge", "Source": "PDF Account History", "Source ID": "pdf-late"}
+        **{
+            "Account": "ACC-LATE",
+            "Entry Type": "Charge",
+            "Source": "PDF Account History",
+            "Source ID": "pdf-late",
+        }
     )
     rows = [bad_source, bad_identity, bad_date, row_a, row_b]
     _link_account_history_formats(rows)
@@ -1463,12 +1624,24 @@ def test_a_skipped_history_row_never_blocks_a_later_merge_in_the_first_pass():
 
 
 def test_a_skipped_history_group_never_blocks_a_later_groups_merge():
-    g1 = _history_row(**{"Account": "ACC-G1", "Source": "HTM Account History", "Source ID": "htm-g1"})
+    g1 = _history_row(
+        **{"Account": "ACC-G1", "Source": "HTM Account History", "Source ID": "htm-g1"}
+    )
     g2_a = _history_row(
-        **{"Account": "ACC-G2", "Source": "HTM Account History", "Source ID": "dup-g2", "Period From": "02/01/2024"}
+        **{
+            "Account": "ACC-G2",
+            "Source": "HTM Account History",
+            "Source ID": "dup-g2",
+            "Period From": "02/01/2024",
+        }
     )
     g2_b = _history_row(
-        **{"Account": "ACC-G2", "Source": "PDF Account History", "Source ID": "dup-g2", "Period From": "02/01/2024"}
+        **{
+            "Account": "ACC-G2",
+            "Source": "PDF Account History",
+            "Source ID": "dup-g2",
+            "Period From": "02/01/2024",
+        }
     )
     g3_a = _history_row(
         **{
@@ -1489,10 +1662,20 @@ def test_a_skipped_history_group_never_blocks_a_later_groups_merge():
         }
     )
     g4_a = _history_row(
-        **{"Account": "ACC-G4", "Source": "HTM Account History", "Source ID": "g4-a", "Period From": "04/01/2024"}
+        **{
+            "Account": "ACC-G4",
+            "Source": "HTM Account History",
+            "Source ID": "g4-a",
+            "Period From": "04/01/2024",
+        }
     )
     g4_b = _history_row(
-        **{"Account": "ACC-G4", "Source": "PDF Account History", "Source ID": "g4-b", "Period From": "04/01/2024"}
+        **{
+            "Account": "ACC-G4",
+            "Source": "PDF Account History",
+            "Source ID": "g4-b",
+            "Period From": "04/01/2024",
+        }
     )
     rows = [g1, g2_a, g2_b, g3_a, g3_b, g4_a, g4_b]
     _link_account_history_formats(rows)
@@ -1537,10 +1720,20 @@ def test_null_transaction_amount_is_filtered_even_with_a_valid_balance():
 
 def test_unparseable_posting_date_is_filtered_even_with_valid_amount_and_balance():
     row1 = _history_row(
-        **{"Account": "ACC-BADDATE", "Source": "HTM Account History", "Source ID": "htm-baddate1", "Posting Date": "not-a-date"}
+        **{
+            "Account": "ACC-BADDATE",
+            "Source": "HTM Account History",
+            "Source ID": "htm-baddate1",
+            "Posting Date": "not-a-date",
+        }
     )
     row2 = _history_row(
-        **{"Account": "ACC-BADDATE", "Source": "PDF Account History", "Source ID": "pdf-baddate2", "Posting Date": "not-a-date"}
+        **{
+            "Account": "ACC-BADDATE",
+            "Source": "PDF Account History",
+            "Source ID": "pdf-baddate2",
+            "Posting Date": "not-a-date",
+        }
     )
     _link_account_history_formats([row1, row2])
     assert "Reconciled Event ID" not in row1
@@ -1548,7 +1741,9 @@ def test_unparseable_posting_date_is_filtered_even_with_valid_amount_and_balance
 
 
 def test_dissimilar_history_rows_are_never_merged():
-    row1 = _history_row(**{"Account": "ACC-SOLO1", "Source": "HTM Account History", "Source ID": "htm-solo1"})
+    row1 = _history_row(
+        **{"Account": "ACC-SOLO1", "Source": "HTM Account History", "Source ID": "htm-solo1"}
+    )
     row2 = _history_row(
         **{
             "Account": "ACC-SOLO2",
@@ -1567,7 +1762,9 @@ def test_dissimilar_history_rows_are_never_merged():
 
 
 def test_differing_period_from_is_never_merged():
-    row1 = _history_row(**{"Account": "ACC-PFROM", "Source": "HTM Account History", "Source ID": "htm-pfrom1"})
+    row1 = _history_row(
+        **{"Account": "ACC-PFROM", "Source": "HTM Account History", "Source ID": "htm-pfrom1"}
+    )
     row2 = _history_row(
         **{
             "Account": "ACC-PFROM",
@@ -1582,7 +1779,9 @@ def test_differing_period_from_is_never_merged():
 
 
 def test_differing_period_to_is_never_merged():
-    row1 = _history_row(**{"Account": "ACC-PTO", "Source": "HTM Account History", "Source ID": "htm-pto1"})
+    row1 = _history_row(
+        **{"Account": "ACC-PTO", "Source": "HTM Account History", "Source ID": "htm-pto1"}
+    )
     row2 = _history_row(
         **{
             "Account": "ACC-PTO",
@@ -1597,8 +1796,12 @@ def test_differing_period_to_is_never_merged():
 
 
 def test_repeated_account_history_event_message_is_exact():
-    row1 = _history_row(**{"Account": "ACC-DUPMSG", "Source": "HTM Account History", "Source ID": "dup-msg"})
-    row2 = _history_row(**{"Account": "ACC-DUPMSG", "Source": "PDF Account History", "Source ID": "dup-msg"})
+    row1 = _history_row(
+        **{"Account": "ACC-DUPMSG", "Source": "HTM Account History", "Source ID": "dup-msg"}
+    )
+    row2 = _history_row(
+        **{"Account": "ACC-DUPMSG", "Source": "PDF Account History", "Source ID": "dup-msg"}
+    )
     _link_account_history_formats([row1, row2])
     assert row1["Reconciliation Review"] == (
         "Repeated identical account-history events; review identity before merging"
@@ -1828,9 +2031,7 @@ def test_htm_sourced_role_requires_the_htm_prefix_not_the_statement_kind() -> No
 def test_statement_reconciliation_kind_infers_balance_without_htm_source() -> None:
     """The Statement Reconciliation Entry Type alone (without an HTM
     Source) must also infer a Balance observation."""
-    row = normalize_record(
-        {"Entry Type": "Statement Reconciliation", "Source": "Local PDF Folder"}
-    )
+    row = normalize_record({"Entry Type": "Statement Reconciliation", "Source": "Local PDF Folder"})
     assert row["Amount Kind"] == "Balance"
 
 
@@ -1987,7 +2188,7 @@ def test_extracted_unit_rate_fallback_fills_a_missing_energy_rate() -> None:
     assert row["Energy Unit Rate (p/kWh)"] == pytest.approx(42.0)
 
 
-def test_percent_change_is_always_reset_to_none() -> None:
+def test_percent_change_is_reset_to_none_even_with_entry_type_set() -> None:
     """% Change must always be reset to None under its own exact key,
     never left as an empty string or some other stale value."""
     row = normalize_record({"Entry Type": "New Bill", "% Change": 50})
@@ -2118,7 +2319,9 @@ def test_final_order_sorts_by_date_before_invoice_or_source():
 
 
 def test_final_order_breaks_same_date_ties_by_invoice_number():
-    record_z = bill(**{"Account": "ACC-Z", "Invoice #": "ZZZ-INV", "Date": "01/01/2024", "Tariff": "Fixed"})
+    record_z = bill(
+        **{"Account": "ACC-Z", "Invoice #": "ZZZ-INV", "Date": "01/01/2024", "Tariff": "Fixed"}
+    )
     record_a = bill(**{"Account": "ACC-A2", "Invoice #": "AAA-INV", "Date": "01/01/2024"})
     prepared = prepare_evidence([record_z, record_a])
     assert [r["Account"] for r in prepared.records] == ["ACC-A2", "ACC-Z"]
@@ -2135,7 +2338,12 @@ def test_final_order_breaks_same_date_invoice_ties_by_source():
         }
     )
     record_a = bill(
-        **{"Account": "ACC-SRC-A", "Invoice #": "INV-TIE", "Date": "01/01/2024", "Source": "AAA Source"}
+        **{
+            "Account": "ACC-SRC-A",
+            "Invoice #": "INV-TIE",
+            "Date": "01/01/2024",
+            "Source": "AAA Source",
+        }
     )
     prepared = prepare_evidence([record_z, record_a])
     assert [r["Account"] for r in prepared.records] == ["ACC-SRC-A", "ACC-SRC-Z"]
@@ -2158,7 +2366,10 @@ def test_duplicate_of_label_is_exact_and_names_the_kept_record():
     prepared = prepare_evidence([original, duplicate])
     assert len(prepared.duplicates) == 1
     kept = prepared.records[0]
-    assert prepared.duplicates[0]["Duplicate Of"] == f"{kept['Source']} · {kept['Date']} · {kept['Invoice #']}"
+    assert (
+        prepared.duplicates[0]["Duplicate Of"]
+        == f"{kept['Source']} · {kept['Date']} · {kept['Invoice #']}"
+    )
 
 
 def test_cancel_rebill_admitted_accumulates_rather_than_being_overwritten():
@@ -2270,7 +2481,9 @@ def test_presence_of_entry_type_column_prevents_the_bare_series_rewrite():
 
 
 def test_presence_of_amount_kind_column_prevents_the_bare_series_rewrite():
-    df = pd.DataFrame({"Date": ["01/01/2024"], "Amount Kind": ["Transaction"], "Amount (£)": [100.0]})
+    df = pd.DataFrame(
+        {"Date": ["01/01/2024"], "Amount Kind": ["Transaction"], "Amount (£)": [100.0]}
+    )
     result = balance_frame(df)
     assert len(result) == 0
 

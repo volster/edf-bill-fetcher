@@ -448,12 +448,24 @@ def _multi_account_items(meter_a, meter_b, fuel_a, fuel_b):
         {
             "id": "a",
             "included": True,
-            "record": {**base, "Account": "A-EXAMPLE", "Meter": meter_a, "Fuel": fuel_a, "Invoice #": "A1"},
+            "record": {
+                **base,
+                "Account": "A-EXAMPLE",
+                "Meter": meter_a,
+                "Fuel": fuel_a,
+                "Invoice #": "A1",
+            },
         },
         {
             "id": "b",
             "included": True,
-            "record": {**base, "Account": "B-OTHER", "Meter": meter_b, "Fuel": fuel_b, "Invoice #": "B1"},
+            "record": {
+                **base,
+                "Account": "B-OTHER",
+                "Meter": meter_b,
+                "Fuel": fuel_b,
+                "Invoice #": "B1",
+            },
         },
     ]
 
@@ -542,7 +554,6 @@ def test_credit_allocations_for_the_same_row_accumulate_before_checking_the_limi
     )
 
 
-
 def test_excess_credit_allocation_names_its_invoice_number():
     items, ledger = evidence()
     claim = group(items, ledger, credits=[credit("101")])
@@ -575,7 +586,11 @@ def test_relief_and_cancellation_offsets_each_accumulate_across_several_credits(
         {
             "id": "e",
             "included": True,
-            "record": {**items[2]["record"], "Invoice #": "CREDIT2", "Transaction Amount (£)": -100},
+            "record": {
+                **items[2]["record"],
+                "Invoice #": "CREDIT2",
+                "Transaction Amount (£)": -100,
+            },
         }
     )
     ledger = make_ledger(items)
@@ -596,7 +611,9 @@ def test_relief_and_cancellation_offsets_each_accumulate_across_several_credits(
 
 def test_relief_exactly_equal_to_the_reduction_is_fully_spent_not_excess():
     items, ledger = evidence()
-    claim = group(items, ledger, reduction="50.00", credits=[credit("50", "already_applied_relief")])
+    claim = group(
+        items, ledger, reduction="50.00", credits=[credit("50", "already_applied_relief")]
+    )
     model = reconcile(items, ledger, [claim])
     assert (
         "Relief already received exceeds this group's proposed reduction."
@@ -607,7 +624,9 @@ def test_relief_exactly_equal_to_the_reduction_is_fully_spent_not_excess():
 
 def test_relief_exceeding_the_reduction_is_flagged_exactly():
     items, ledger = evidence()
-    claim = group(items, ledger, reduction="50.00", credits=[credit("60", "already_applied_relief")])
+    claim = group(
+        items, ledger, reduction="50.00", credits=[credit("60", "already_applied_relief")]
+    )
     model = reconcile(items, ledger, [claim])
     assert (
         "Relief already received exceeds this group's proposed reduction."
@@ -674,7 +693,9 @@ def test_shared_document_overlap_message_names_both_groups_in_order():
     items, ledger = evidence(("a",))
     a, b = group(items, ledger, members=("a",)), group(items, ledger, "C2", ("a",))
     model = reconcile(items, ledger, [a, b])
-    assert "Groups C1 and C2 share a document; merge or reassign it." in model["groups"][0]["issues"]
+    assert (
+        "Groups C1 and C2 share a document; merge or reassign it." in model["groups"][0]["issues"]
+    )
 
 
 def test_overlapping_period_message_names_both_groups_in_order():
@@ -710,7 +731,12 @@ def test_an_unparseable_date_does_not_abort_checking_later_candidates():
         {
             "id": "zzz",
             "included": True,
-            "record": {**items[0]["record"], "Invoice #": "BADDATE", "Date": "not-a-date", "Balance (£)": 999},
+            "record": {
+                **items[0]["record"],
+                "Invoice #": "BADDATE",
+                "Date": "not-a-date",
+                "Balance (£)": 999,
+            },
         },
     )
     ledger = make_ledger(items)
@@ -961,7 +987,9 @@ def test_invalid_claim_id_message_is_exact():
 
 def test_invalid_status_message_is_exact():
     items, ledger = evidence()
-    with pytest.raises(ValueError, match=r"^Claim review status must be draft, reviewed or withdrawn$"):
+    with pytest.raises(
+        ValueError, match=r"^Claim review status must be draft, reviewed or withdrawn$"
+    ):
         group(items, ledger, status="archived")
 
 
@@ -1030,9 +1058,7 @@ def test_invalid_separation_pair_message_is_exact():
     right = group(items, ledger, "C2", ("b",))
     state = empty_state()
     state["groups"] = [left, right]
-    state["separations"] = [
-        {"groups": ["C2", "C1"], "reason": "x", "source_digest": "0" * 64}
-    ]
+    state["separations"] = [{"groups": ["C2", "C1"], "reason": "x", "source_digest": "0" * 64}]
     with pytest.raises(
         ValueError,
         match=r"^Overlap review must reference two distinct existing groups in identifier order$",

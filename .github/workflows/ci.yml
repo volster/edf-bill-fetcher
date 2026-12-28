@@ -375,6 +375,7 @@ jobs:
         run: >-
           python -m pip_audit
           --ignore-vuln PYSEC-2026-1845
+          --ignore-vuln CVE-2026-137940
 
       - name: Scan source for common security issues (bandit)
         run: |

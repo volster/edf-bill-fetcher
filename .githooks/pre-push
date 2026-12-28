@@ -52,7 +52,7 @@ fail=0
 "$PYTHON" -m mypy . || fail=1
 "$LINT_IMPORTS" || fail=1
 "$PYTHON" -m bandit -c pyproject.toml -r edf_bill_fetcher || fail=1
-"$PYTHON" -m pip_audit --ignore-vuln PYSEC-2026-1845 || fail=1
+"$PYTHON" -m pip_audit --ignore-vuln PYSEC-2026-1845 --ignore-vuln CVE-2026-137940 || fail=1
 
 if [ "$fail" -ne 0 ]; then
     echo
