@@ -278,6 +278,24 @@ def test_documents_sort_by_register_before_invoice_date():
     assert [doc["row_id"] for doc in ledger(data)["documents"]] == ["b", "a"]
 
 
+def test_documents_with_no_invoice_date_sort_as_if_dated_far_in_the_future():
+    # The missing-date fallback sort key must be the literal ISO string
+    # "9999-12-31", not just "some value bigger than any real date": a
+    # document genuinely dated 9999-12-31 ties with one that has no date at
+    # all, so row_id breaks the tie between them rather than the (fake) date
+    # winning outright.
+    base = {"Account": "000123", "Fuel": "Electricity", "Meter": "M1", "Entry Type": "New Bill"}
+    data = [
+        {"id": "a", "included": True, "record": {**base, "Invoice #": "INV-1"}},
+        {
+            "id": "z",
+            "included": True,
+            "record": {**base, "Invoice #": "INV-2", "Date": "31/12/9999"},
+        },
+    ]
+    assert [doc["row_id"] for doc in ledger(data)["documents"]] == ["a", "z"]
+
+
 def test_same_period_links_are_detected_when_periods_genuinely_match():
     data = items()
     model = ledger(data, [decision()])
@@ -411,6 +429,77 @@ def test_schedule_accepts_a_challenged_amount_at_the_upper_bound():
 def test_schedule_accepts_a_first_demand_date_in_year_two():
     positions = validate_schedule(items(), [position("b", first_demand_date="0002-01-15")])
     assert positions[0]["first_demand_date"] == "0002-01-15"
+
+
+@pytest.mark.parametrize(
+    ("field", "value", "message"),
+    [
+        ("status", "agreed write-off", "Invalid dispute position status"),
+        ("basis", " ", "Explain the evidence and scope of this dispute decision"),
+        ("basis", 123, "Dispute explanations must be text of at most 4000 characters"),
+        (
+            "challenged_amount",
+            -1,
+            "Dispute amounts must be non-negative money with at most two decimal places",
+        ),
+        (
+            "proposed_reduction",
+            "151",
+            "Proposed reduction needs a challenged amount and cannot exceed it",
+        ),
+        (
+            "first_demand_date",
+            "31/02/2024",
+            "First demand date must be DD/MM/YYYY or YYYY-MM-DD",
+        ),
+        ("source_digest", "changed", "Invalid dispute position evidence digest"),
+        ("row_id", "c", "Schedule must reference a unique bill, not a payment or credit"),
+        (
+            "first_demand_date",
+            "01/01/0001",
+            "First demand date must allow a preceding 12-month reference",
+        ),
+    ],
+)
+def test_invalid_positions_fail_with_exactly_this_message_not_merely_a_substring(
+    field, value, message
+):
+    # pytest.raises(match=...) is a re.search, so a message mutated to
+    # "XX<original>XX" still "matches" -- these assert the exact text.
+    with pytest.raises(ValueError) as exc_info:
+        validate_schedule(items(), [position("b", **{field: value})])
+    assert str(exc_info.value) == message
+
+
+def test_schedule_with_wrong_fields_fails_with_exactly_this_message():
+    with pytest.raises(ValueError) as exc_info:
+        validate_schedule(items(), [{}])
+    assert str(exc_info.value) == "Invalid dispute schedule fields"
+
+
+# mutmut survivor 107 (`isinstance(value, bool) or not isinstance(value, (int,
+# float, str, Decimal))` -> `... and not ...`) is equivalent: any bool value
+# fails the very next line regardless -- `Decimal(str(True))` and
+# `Decimal(str(False))` both raise InvalidOperation on their own (the strings
+# "True"/"False" are not valid Decimal literals), so the explicit bool check
+# changes nothing observable (confirmed empirically).
+#
+# Survivors 129 (`format(amount.quantize(Decimal(".01")), ".2f")` -> the same
+# call with no format spec) and 134 (`".2f"` -> `".2F"`) are equivalent too:
+# `amount` is already quantized to exponent -2 by the same `.quantize(...)`
+# call, so its default string form already has exactly two decimal digits,
+# identical to `.2f` output; `.2F` differs from `.2f` only for inf/nan, which
+# can't reach this line (InvalidOperation already rules them out above).
+# Confirmed empirically across zero, negative, negative-zero and large
+# amounts.
+#
+# Survivors 161 (`None if value in (None, "") else _date(value)` -> `... and
+# False else ...`, i.e. always `_date(value)`) and 164 (`(None, "")` -> `(None,
+# "XXXX")`) are equivalent: `_date(None)` and `_date("")` already return None
+# on their own (the function's own isinstance/truthiness guard), so the
+# explicit `None if value in (None, "") else ...` short-circuit produces the
+# same result as just calling `_date(value)` unconditionally, for every input
+# -- not only None and "".
 
 
 def test_schedule_length_cap_is_exactly_one_hundred_thousand():
