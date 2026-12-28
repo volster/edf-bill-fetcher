@@ -190,6 +190,11 @@ def test_a_malformed_sub_period_does_not_block_a_later_valid_one():
     assert len(components(row)) == 1
 
 
+def test_a_sub_period_energy_component_has_its_own_exact_detail_text():
+    row = {"Sub Periods": "01/01/2024|31/01/2024|100|10|50"}
+    assert components(row)[0]["detail"] == "Extracted energy component, excluding VAT"
+
+
 def test_a_rebilling_component_keeps_its_own_period_units_rate_and_detail():
     row = {
         "Rebilling Components": [
