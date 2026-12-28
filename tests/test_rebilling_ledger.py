@@ -519,6 +519,46 @@ def test_compare_does_not_treat_a_same_period_non_energy_part_as_another_energy_
 # fallback text can never be observed.
 
 
+def test_schedule_digest_matches_a_pinned_hash_of_its_canonical_structure():
+    # schedule_digest's whole job is to be a stable fingerprint: a stored
+    # digest must still match on recompute, so its exact structure (every
+    # key name, the target/filter conditions, and the revision filter/sort)
+    # is itself the contract. This pins the hash for a fixed scenario chosen
+    # so a wrong target, a flipped `in`/`not in`/`and`/`or`, a relettered
+    # key, or a broken sort each produce a different hash (or, for a sort
+    # key of None over 2+ plain dicts, an outright TypeError). b's Account
+    # deliberately differs from a's and c's, so picking the wrong document
+    # as the compatibility target (any id != row_id) changes who counts as
+    # relevant, not just which record plays the role.
+    items = [
+        {"id": "a", "included": True, "record": {"Account": "123"}},
+        {"id": "b", "included": True, "record": {"Account": "999"}},
+        {"id": "c", "included": True, "record": {"Account": "123"}},
+    ]
+    revisions = [
+        {"older": "c", "newer": "d"},  # relevant only via "older" being c
+        {"older": "b", "newer": "a"},  # relevant only via "newer" being a
+        {"older": "c", "newer": "a"},  # both sides relevant, out of sorted order
+    ]
+    assert (
+        schedule_digest(items, revisions, "a")
+        == "f906fecf2b7ba6398cd5f5d597c173b95994c190eb8b205f358e26e868533a83"
+    )
+
+
+def test_schedule_digest_ignores_fields_of_an_incompatible_document():
+    b_record = {"Account": "999"}
+    items = [
+        {"id": "a", "included": True, "record": {"Account": "123"}},
+        {"id": "b", "included": True, "record": b_record},
+        {"id": "c", "included": True, "record": {"Account": "123"}},
+    ]
+    revisions = [{"older": "c", "newer": "d"}, {"older": "b", "newer": "a"}]
+    digest = schedule_digest(items, revisions, "a")
+    b_record["Invoice #"] = "changes nothing, b is not compatible with a"
+    assert schedule_digest(items, revisions, "a") == digest
+
+
 def test_same_period_links_are_detected_when_periods_genuinely_match():
     data = items()
     model = ledger(data, [decision()])
