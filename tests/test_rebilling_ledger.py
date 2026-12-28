@@ -27,6 +27,7 @@ from edf_bill_fetcher.models.rebilling_tables import comparison_table, schedule_
 from edf_bill_fetcher.models.report_view import RenderSelection, build_report_view
 from edf_bill_fetcher.processors.bill_facts import bill_facts
 from edf_bill_fetcher.processors.rebilling_ledger import (
+    _compare,
     build_ledger,
     component_facts,
     components,
@@ -294,6 +295,223 @@ def test_documents_with_no_invoice_date_sort_as_if_dated_far_in_the_future():
         },
     ]
     assert [doc["row_id"] for doc in ledger(data)["documents"]] == ["a", "z"]
+
+
+def test_compare_unmatched_result_has_the_period_and_every_expected_key():
+    right = {"Sub Periods": "01/01/2024|31/01/2024|100|10|50"}
+    result = _compare({}, right)
+    assert len(result) == 1
+    entry = result[0]
+    assert entry["period_from"] == "2024-01-01"
+    assert entry["period_to"] == "2024-01-31"
+    assert entry["status"] == "unallocated"
+    assert entry["charge_difference"] is None
+    assert entry["units_effect"] is None
+    assert entry["rate_effect"] is None
+    assert entry["residual"] is None
+
+
+def test_compare_skips_a_non_energy_part_without_abandoning_the_rest():
+    # A non-energy part ahead of an energy part in `later` must be skipped,
+    # not treated as a reason to stop comparing altogether.
+    right = {
+        "Rebilling Components": [
+            {"kind": "standing", "units": 1, "rate": 1, "amount": 1, "detail": "x"},
+            {
+                "kind": "energy",
+                "period_from": "01/01/2024",
+                "period_to": "31/01/2024",
+                "units": 100,
+                "rate": 10,
+                "amount": 50,
+                "detail": "a",
+            },
+        ]
+    }
+    assert len(_compare({}, right)) == 1
+
+
+def test_compare_keeps_comparing_later_periods_after_an_unmatched_one():
+    right = {
+        "Rebilling Components": [
+            {
+                "kind": "energy",
+                "period_from": "01/01/2024",
+                "period_to": "31/01/2024",
+                "units": 100,
+                "rate": 10,
+                "amount": 50,
+                "detail": "a",
+            },
+            {
+                "kind": "energy",
+                "period_from": "01/02/2024",
+                "period_to": "29/02/2024",
+                "units": 50,
+                "rate": 10,
+                "amount": 25,
+                "detail": "b",
+            },
+        ]
+    }
+    assert len(_compare({}, right)) == 2
+
+
+def test_compare_keeps_comparing_later_periods_after_one_with_a_missing_value():
+    left = {
+        "Rebilling Components": [
+            {
+                "kind": "energy",
+                "period_from": "01/01/2024",
+                "period_to": "31/01/2024",
+                "units": None,
+                "rate": 10,
+                "amount": 50,
+                "detail": "a",
+            },
+        ]
+    }
+    right = {
+        "Rebilling Components": [
+            {
+                "kind": "energy",
+                "period_from": "01/01/2024",
+                "period_to": "31/01/2024",
+                "units": 100,
+                "rate": 10,
+                "amount": 50,
+                "detail": "a",
+            },
+            {
+                "kind": "energy",
+                "period_from": "01/02/2024",
+                "period_to": "29/02/2024",
+                "units": 50,
+                "rate": 10,
+                "amount": 25,
+                "detail": "b",
+            },
+        ]
+    }
+    result = _compare(left, right)
+    assert len(result) == 2
+    assert [entry["status"] for entry in result] == ["unallocated", "unallocated"]
+    assert result[0]["period_from"] == "2024-01-01"
+    assert result[0]["period_to"] == "2024-01-31"
+
+
+def test_compare_earlier_only_period_has_the_period_and_every_expected_key():
+    left = {
+        "Rebilling Components": [
+            {
+                "kind": "energy",
+                "period_from": "01/01/2024",
+                "period_to": "31/01/2024",
+                "units": 100,
+                "rate": 10,
+                "amount": 50,
+                "detail": "a",
+            },
+        ]
+    }
+    result = _compare(left, {})
+    assert len(result) == 1
+    entry = result[0]
+    assert entry["period_from"] == "2024-01-01"
+    assert entry["period_to"] == "2024-01-31"
+    assert entry["status"] == "unallocated"
+    assert entry["charge_difference"] is None
+    assert entry["units_effect"] is None
+    assert entry["rate_effect"] is None
+    assert entry["residual"] is None
+
+
+def test_compare_matched_result_uses_the_period_start_not_its_end():
+    left = {
+        "Rebilling Components": [
+            {
+                "kind": "energy",
+                "period_from": "01/01/2024",
+                "period_to": "31/01/2024",
+                "units": 100,
+                "rate": 10,
+                "amount": 10,
+                "detail": "a",
+            }
+        ]
+    }
+    right = {
+        "Rebilling Components": [
+            {
+                "kind": "energy",
+                "period_from": "01/01/2024",
+                "period_to": "31/01/2024",
+                "units": 120,
+                "rate": 10,
+                "amount": 12,
+                "detail": "a",
+            }
+        ]
+    }
+    entry = _compare(left, right)[0]
+    assert entry["status"] == "matched"
+    assert entry["period_from"] == "2024-01-01"
+    assert entry["period_to"] == "2024-01-31"
+
+
+def test_compare_does_not_treat_a_same_period_non_energy_part_as_another_energy_match():
+    # `unique_later` must count only later energy parts sharing this exact
+    # period -- a same-period non-energy part (here, standing) must not count
+    # towards it, or a genuine one-to-one energy match gets wrongly treated
+    # as ambiguous and loses its "matched" comparison.
+    left = {
+        "Rebilling Components": [
+            {
+                "kind": "energy",
+                "period_from": "01/01/2024",
+                "period_to": "31/01/2024",
+                "units": 100,
+                "rate": 10,
+                "amount": 10,
+                "detail": "a",
+            }
+        ]
+    }
+    right = {
+        "Rebilling Components": [
+            {
+                "kind": "energy",
+                "period_from": "01/01/2024",
+                "period_to": "31/01/2024",
+                "units": 100,
+                "rate": 10,
+                "amount": 10,
+                "detail": "a",
+            },
+            {
+                "kind": "standing",
+                "period_from": "01/01/2024",
+                "period_to": "31/01/2024",
+                "units": 1,
+                "rate": 1,
+                "amount": 1,
+                "detail": "b",
+            },
+        ]
+    }
+    assert _compare(left, right)[0]["status"] == "matched"
+
+
+# mutmut survivors 150 and 154 (the residual computation's
+# `Decimal(money(unit_effect) or "0")` / `Decimal(money(rate_effect) or "0")`
+# fallback literal relettered to "XX0XX") are equivalent: unit_effect and
+# rate_effect are each a finite-times-finite-divided-by-100 of six values
+# that only ever reach this line after already passing number()'s
+# math.isfinite() check (anything non-finite is filtered out as a missing
+# value earlier, via the "any value is None" branch). Finite arithmetic here
+# can't produce the NaN/Infinity that would be needed to make money() return
+# None and actually reach the fallback, so it is unreachable and the exact
+# fallback text can never be observed.
 
 
 def test_same_period_links_are_detected_when_periods_genuinely_match():
